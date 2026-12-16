@@ -1,0 +1,24 @@
+// Cloudflare Worker settings for the GEOTITAN site.
+// Build: `npm run build` writes the site to ./dist; the Worker (worker/index.js) serves it and /api.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "geotitan",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // The internal active-layer raster is bundled into the Worker, never published as a file.
+  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": true }],
+  // Auth0 settings. These are public values (no secret): fill them in after creating the
+  // Auth0 application (see DEPLOY.md). While any is empty the site runs in preview mode.
+  "vars": {
+    "AUTH0_DOMAIN": "",
+    "AUTH0_CLIENT_ID": "",
+    "AUTH0_AUDIENCE": "https://geotitan-api"
+  },
+  "observability": { "enabled": true }
+}

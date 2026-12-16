@@ -1,0 +1,405 @@
+// The data-column panel: four strata for one clicked point, each with layer switches and
+// live readouts. Layer choices stay on when another point is opened.
+import { Cartesian3, Color, PolylineGlowMaterialProperty, GeoJsonDataSource, Math as CesiumMath } from "cesium";
+import { LAYERS } from "./layers.js";
+import { api, signedIn, isPreview } from "./auth.js";
+import { liveFor, stationById, series, nearestStation, DEPTH_COLOURS } from "./stations.js";
+import { nextPasses } from "./satellites.js";
+import { lineChart } from "./chart.js";
+
+const STRATA = [
+  { key: "orbital", title: "Orbital", glyph: "🛰", sub: "Sentinel-1, NISAR and other Earth-observation satellites" },
+  { key: "airborne", title: "Airborne", glyph: "✈", sub: "Fixed-wing and UAS surveys" },
+  { key: "surface", title: "Surface", glyph: "📡", sub: "Weather and soil monitoring stations, online via Starlink" },
+  { key: "subsurface", title: "Subsurface", glyph: "⛏", sub: "Active layer, permafrost and soil, from mapping surveys" },
+];
+
+const active = {}; // stratum -> { id, handle }
+let viewer = null;
+let satItems = [];
+let marker = [];
+let footprint = null;
+let current = null;
+
+export const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const fmt = (v, d = 1, unit = "") => (v == null || Number.isNaN(v) ? "–" : `${Number(v).toFixed(d)}${unit}`);
+const hemi = (lat, lon) => `${Math.abs(lat).toFixed(3)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(3)}° ${lon >= 0 ? "E" : "W"}`;
+const ago = (min) => (min == null ? "–" : min < 90 ? `${min} min ago` : min < 48 * 60 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} days ago`);
+const inHours = (d) => {
+  const m = Math.round((d - Date.now()) / 60000);
+  return m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} h ${m % 60} min`;
+};
+
+export function initColumn(v, items) {
+  viewer = v;
+  satItems = items;
+  document.getElementById("col-close").addEventListener("click", closeColumn);
+}
+
+export function setSatellites(items) {
+  satItems = items;
+}
+
+export function closeColumn() {
+  document.getElementById("column").hidden = true;
+  clearMarker();
+  clearFootprint();
+  current = null;
+}
+
+function clearMarker() {
+  for (const e of marker) viewer.entities.remove(e);
+  marker = [];
+}
+
+function clearFootprint() {
+  if (footprint) viewer.dataSources.remove(footprint, true);
+  footprint = null;
+}
+
+/** A stacked vertical "column" at the point, one colour per stratum (heights exaggerated). */
+function drawMarker(lat, lon) {
+  clearMarker();
+  const seg = [
+    [0, 25_000, "#d9b48a"],
+    [25_000, 60_000, "#9fdc6a"],
+    [60_000, 120_000, "#bfe3ff"],
+    [120_000, 260_000, "#7aa2ff"],
+  ];
+  for (const [a, b, c] of seg) {
+    marker.push(
+      viewer.entities.add({
+        polyline: {
+          positions: [Cartesian3.fromDegrees(lon, lat, a), Cartesian3.fromDegrees(lon, lat, b)],
+          width: 10,
+          material: new PolylineGlowMaterialProperty({ color: Color.fromCssColorString(c), glowPower: 0.25 }),
+        },
+      }),
+    );
+  }
+  marker.push(
+    viewer.entities.add({
+      position: Cartesian3.fromDegrees(lon, lat, 0),
+      ellipse: { semiMajorAxis: 12_000, semiMinorAxis: 12_000, material: Color.fromCssColorString("#ffd166").withAlpha(0.35), height: 0 },
+    }),
+  );
+}
+
+export function flyTo(lat, lon, height = 1_400_000) {
+  viewer.camera.flyTo({
+    destination: Cartesian3.fromDegrees(lon, lat - height / 200_000, height),
+    orientation: { heading: 0, pitch: CesiumMath.toRadians(-62), roll: 0 },
+    duration: 1.8,
+  });
+}
+
+export async function openColumn({ lat, lon, stationId = null }) {
+  const st = stationId ? stationById(stationId) : null;
+  if (st) ({ lat, lon } = st);
+  current = { lat, lon, stationId };
+  drawMarker(lat, lon);
+  clearFootprint();
+  flyTo(lat, lon);
+
+  const where = document.getElementById("col-where");
+  where.innerHTML = st
+    ? `${esc(st.id)} <small>${esc(st.region)} · ${hemi(lat, lon)} · ${st.elev_ft.toLocaleString()} ft</small>`
+    : `${hemi(lat, lon)} <small>Clicked location</small>`;
+
+  const body = document.getElementById("col-body");
+  body.innerHTML = STRATA.map(
+    (s) => `<section class="stratum ${s.key}" data-stratum="${s.key}">
+      <h3><span class="glyph" aria-hidden="true">${s.glyph}</span>${s.title}</h3>
+      <div class="sub">${s.sub}</div>
+      <div class="layers">${LAYERS[s.key].map((L) => layerRow(s.key, L)).join("")}</div>
+      <div class="legend-slot"></div>
+      <div class="readouts" id="ro-${s.key}"></div>
+    </section>`,
+  ).join("");
+  document.getElementById("column").hidden = false;
+  body.scrollTop = 0;
+
+  body.querySelectorAll("input[data-layer]").forEach((inp) => inp.addEventListener("click", onLayerClick));
+  for (const s of STRATA) showLegend(s.key);
+
+  orbitalReadouts(lat, lon);
+  airborneReadouts(lat, lon);
+  surfaceReadouts(lat, lon, st);
+  subsurfaceReadouts(lat, lon, st);
+}
+
+function layerRow(stratum, L) {
+  if (L.fixed) {
+    return `<label class="layer"><input type="checkbox" checked disabled><span>${esc(L.name)}<div class="meta">${esc(L.meta)}</div></span></label>`;
+  }
+  const locked = L.private && (isPreview() || !signedIn());
+  const on = active[stratum]?.id === L.id;
+  return `<label class="layer ${locked ? "locked" : ""}" title="${locked ? "Needs sign-in (not available in preview mode)" : ""}">
+    <input type="radio" name="layer-${stratum}" data-layer="${L.id}" data-stratum="${stratum}" ${on ? "checked" : ""} ${locked ? "disabled" : ""}>
+    <span>${esc(L.name)}${L.private ? " 🔒" : ""}<div class="meta">${esc(L.meta)}</div></span></label>`;
+}
+
+async function onLayerClick(ev) {
+  const inp = ev.currentTarget;
+  const stratum = inp.dataset.stratum;
+  const id = inp.dataset.layer;
+  const prev = active[stratum];
+  if (prev) {
+    prev.handle?.remove();
+    delete active[stratum];
+  }
+  if (prev?.id === id) {
+    inp.checked = false; // clicking the shown layer again hides it
+    showLegend(stratum);
+    return;
+  }
+  const L = LAYERS[stratum].find((x) => x.id === id);
+  active[stratum] = { id, handle: null };
+  showLegend(stratum, "Loading…");
+  try {
+    const handle = await L.add(viewer);
+    if (active[stratum]?.id === id) active[stratum].handle = handle;
+    else handle.remove();
+    showLegend(stratum);
+  } catch (e) {
+    delete active[stratum];
+    inp.checked = false;
+    showLegend(stratum, `Could not load this layer: ${esc(e.message)}`);
+  }
+}
+
+async function showLegend(stratum, note = "") {
+  const slot = document.querySelector(`[data-stratum="${stratum}"] .legend-slot`);
+  if (!slot) return;
+  const a = active[stratum];
+  if (!a) {
+    slot.innerHTML = note ? `<div class="legend">${note}</div>` : "";
+    return;
+  }
+  const L = LAYERS[stratum].find((x) => x.id === a.id);
+  let lg = L.legend;
+  if (!lg && L.legendFrom) {
+    try {
+      lg = await L.legendFrom();
+    } catch {
+      lg = null;
+    }
+  }
+  let html = "";
+  if (lg?.classes) html += lg.classes.map(([k, c]) => `<div class="row"><span class="sw" style="background:${c}"></span>${esc(k)}</div>`).join("");
+  if (lg?.ramp) html += `<div class="ramp" style="background:${lg.ramp}"></div><div class="ends"><span>${esc(lg.ends[0])}</span><span>${esc(lg.ends[1])}</span></div>`;
+  const src = L.link ? `<a href="${L.link}" target="_blank" rel="noopener">${esc(L.source)}</a>` : esc(L.source);
+  slot.innerHTML = `<div class="legend">${note ? `<div>${note}</div>` : ""}${html}<div class="source">Source: ${src}</div></div>`;
+}
+
+function readout(stratum, html) {
+  const el = document.getElementById(`ro-${stratum}`);
+  if (el) el.insertAdjacentHTML("beforeend", html);
+  return el?.lastElementChild;
+}
+
+function stillCurrent(lat, lon) {
+  return current && current.lat === lat && current.lon === lon;
+}
+
+// ---------------------------------------------------------------- orbital
+function orbitalReadouts(lat, lon) {
+  const passes = nextPasses(satItems, lat, lon, new Date(), 24, 20);
+  readout(
+    "orbital",
+    `<div class="readout"><h4>Next passes overhead (24 h, above 20°)</h4>${
+      passes.length
+        ? `<dl class="kv">${passes.slice(0, 6).map((p) => `<dt>${esc(p.meta.label)}</dt><dd>${inHours(p.time)} · max ${p.maxEl.toFixed(0)}°</dd>`).join("")}</dl>`
+        : `<div class="muted">No catalogue satellite passes above 20° here in the next 24 h.</div>`
+    }<div class="source">Computed from public orbit elements (CelesTrak) with SGP4. Real-time clock.</div></div>`,
+  );
+  const box = readout(
+    "orbital",
+    `<div class="readout"><h4>Latest radar acquisitions here</h4>
+      <div class="tabs"><button data-k="s1" class="on">Sentinel-1</button><button data-k="nisar">NISAR</button></div>
+      <div class="scene-list muted">Loading…</div></div>`,
+  );
+  const load = (k) => {
+    box.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
+    sceneList(box.querySelector(".scene-list"), k, lat, lon);
+  };
+  box.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => load(b.dataset.k)));
+  load("s1");
+}
+
+async function sceneList(el, kind, lat, lon) {
+  el.innerHTML = "Loading…";
+  el.className = "scene-list muted";
+  try {
+    const r = await api(`/api/asf?kind=${kind}&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
+    if (!stillCurrent(lat, lon)) return;
+    el.className = "scene-list";
+    if (!r.scenes.length) {
+      el.innerHTML = `<div class="muted">${kind === "nisar" ? "No NISAR scenes over this point in the last 120 days. NISAR science products are still in early release." : kind === "uavsar" ? "No UAVSAR flight lines cover this point." : "No Sentinel-1 scenes in the last 45 days."}</div>`;
+      return;
+    }
+    el.innerHTML =
+      `<ul class="scenes">${r.scenes
+        .slice(0, 6)
+        .map((s, i) => `<li data-i="${i}" title="${esc(s.id)}"><span>${esc((s.time || "").slice(0, 16).replace("T", " "))} UTC</span><span class="muted">${esc([s.platform, s.direction, s.beam].filter(Boolean).join(" · "))}</span></li>`)
+        .join("")}</ul><div class="browse-slot"></div>` +
+      `<div class="source">Alaska Satellite Facility search API. Click a scene to draw its footprint. Downloads need a free NASA Earthdata login.</div>`;
+    el.querySelectorAll("li").forEach((li) =>
+      li.addEventListener("click", () => {
+        const s = r.scenes[Number(li.dataset.i)];
+        showFootprint(s.footprint);
+        const slot = el.querySelector(".browse-slot");
+        slot.innerHTML = s.browse ? `<img class="browse" alt="Browse image of ${esc(s.id)}" src="${esc(s.browse)}" onerror="this.remove()">` : "";
+      }),
+    );
+  } catch (e) {
+    el.innerHTML = e.status === 401 ? "Sign in to search acquisitions." : `Search unavailable (${esc(e.message)}).`;
+  }
+}
+
+async function showFootprint(geom) {
+  clearFootprint();
+  if (!geom) return;
+  footprint = await GeoJsonDataSource.load(
+    { type: "Feature", geometry: geom, properties: {} },
+    { stroke: Color.fromCssColorString("#ffd166"), fill: Color.fromCssColorString("#ffd166").withAlpha(0.18), strokeWidth: 2 },
+  );
+  viewer.dataSources.add(footprint);
+}
+
+// ---------------------------------------------------------------- airborne
+function airborneReadouts(lat, lon) {
+  const box = readout("airborne", `<div class="readout"><h4>Airborne radar over this point (NASA UAVSAR)</h4><div class="scene-list muted">Loading…</div></div>`);
+  sceneList(box.querySelector(".scene-list"), "uavsar", lat, lon);
+  readout(
+    "airborne",
+    `<div class="readout muted">GEOTITAN fixed-wing and UAS survey products will appear in this stratum once flights are processed. UAVSAR lines include the NASA ABoVE campaign over Alaska (2017-2022).</div>`,
+  );
+}
+
+// ---------------------------------------------------------------- surface
+async function surfaceReadouts(lat, lon, st) {
+  if (st) {
+    stationCard(st);
+  } else {
+    const n = nearestStation(lat, lon);
+    if (n) {
+      readout(
+        "surface",
+        `<div class="readout"><h4>Nearest GEOTITAN station</h4><div>${esc(n.station.id)}, ${n.km.toFixed(0)} km away
+        <button class="ghost" style="float:right;padding:2px 8px" data-open="${esc(n.station.id)}">Open</button></div></div>`,
+      ).querySelector("button")?.addEventListener("click", () => openColumn({ stationId: n.station.id }));
+    }
+  }
+  const box = readout("surface", `<div class="readout"><h4>Weather now (model)</h4><div class="muted">Loading…</div></div>`);
+  try {
+    const m = await openMeteo(lat, lon);
+    if (!stillCurrent(lat, lon)) return;
+    box.innerHTML = `<h4>Weather now (model)</h4><dl class="kv">
+      <dt>Air temperature, 2 m</dt><dd>${fmt(m.temperature_2m, 1, " °C")}</dd>
+      <dt>Snow depth</dt><dd>${fmt(m.snow_depth == null ? null : m.snow_depth * 100, 0, " cm")}</dd>
+      </dl><div class="source">Open-Meteo forecast models, hour of ${esc(m.time)} (local). Modelled, not measured.</div>`;
+  } catch {
+    box.innerHTML = `<h4>Weather now (model)</h4><div class="muted">Model data unavailable.</div>`;
+  }
+}
+
+async function stationCard(st) {
+  const l = liveFor(st.id);
+  const box = readout("surface", `<div class="readout station-card"></div>`);
+  if (!l) {
+    box.innerHTML = `<h4>${esc(st.id)} live data</h4><div class="muted">${signedIn() ? "Live values are loading or unavailable." : "Sign in to see live station data."}</div>`;
+    return;
+  }
+  const soilRows = st.soil_channels
+    .map((c) => `<dt><span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${DEPTH_COLOURS[c.depth_cm]}"></span> Soil ${c.depth_cm} cm</dt><dd>${fmt(l.soil_c?.[c.depth_cm], 2, " °C")}</dd>`)
+    .join("");
+  box.innerHTML = `<div class="head"><h4 style="margin:0">${esc(st.id)} · live</h4><span class="pill ${esc(l.health)}">${esc(l.health_reason)}</span></div>
+    <div class="big">${fmt(l.air_c, 1, " °C")} <span class="muted" style="font-size:13px">air, 2 m</span></div>
+    <dl class="kv">${soilRows}
+      <dt>Relative humidity</dt><dd>${fmt(l.rh_pct, 0, " %")}</dd>
+      <dt>Battery</dt><dd>${fmt(l.batt_v, 2, " V")}</dd>
+      <dt>Last record</dt><dd>${ago(l.age_min)}</dd>
+      <dt>Link</dt><dd>${esc(st.connectivity)}</dd></dl>
+    ${st.depth_unverified ? `<div class="flag">Soil sensor depths unverified: ${esc(st.depth_unverified)}.</div>` : ""}
+    ${st.location_note ? `<div class="flag">Location: ${esc(st.location_note)}</div>` : ""}
+    ${st.note ? `<div class="muted" style="margin-top:4px">${esc(st.note)}</div>` : ""}
+    <div class="chart" style="margin-top:8px"><div class="muted">Loading 3-day chart…</div></div>
+    <div class="source">Logger time is Alaska Standard Time (UTC-9) all year. Values outside plausible ranges are blanked.</div>`;
+  try {
+    const s = await series(st.id, 3);
+    const t = s.rows.map((r) => Date.parse(r.t));
+    const lines = [{ name: "Air", colour: DEPTH_COLOURS.air, points: s.rows.map((r, i) => [t[i], r.AirT_Primary_C]) }];
+    for (const c of st.soil_channels) lines.push({ name: `${c.depth_cm} cm`, colour: DEPTH_COLOURS[c.depth_cm], points: s.rows.map((r, i) => [t[i], r[`SoilT_${c.channel}_C`]]) });
+    box.querySelector(".chart").innerHTML = lineChart(lines);
+  } catch (e) {
+    box.querySelector(".chart").innerHTML = `<div class="muted">Chart unavailable (${esc(e.message)}).</div>`;
+  }
+}
+
+async function openMeteo(lat, lon) {
+  const p = new URLSearchParams({
+    latitude: lat.toFixed(3),
+    longitude: lon.toFixed(3),
+    hourly: "temperature_2m,snow_depth,soil_temperature_0cm,soil_temperature_6cm,soil_temperature_18cm,soil_temperature_54cm",
+    forecast_days: "1",
+    past_days: "1",
+    timezone: "auto",
+  });
+  const key = p.toString();
+  if (openMeteo.cache?.key === key) return openMeteo.cache.value;
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?${p}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const j = await r.json();
+  const h = j.hourly;
+  // the hour closest to now (Open-Meteo times are local to the point)
+  const nowMs = Date.now() + (j.utc_offset_seconds || 0) * 1000;
+  let best = 0;
+  h.time.forEach((t, i) => {
+    if (Math.abs(Date.parse(t + "Z") - nowMs) < Math.abs(Date.parse(h.time[best] + "Z") - nowMs)) best = i;
+  });
+  const value = Object.fromEntries(Object.keys(h).map((k) => [k, h[k][best]]));
+  openMeteo.cache = { key, value };
+  return value;
+}
+
+// ---------------------------------------------------------------- subsurface
+async function subsurfaceReadouts(lat, lon, st) {
+  if (st?.site) {
+    const rows = Object.entries(st.site)
+      .filter(([k]) => !k.startsWith("Ecoregion (level"))
+      .map(([k, v]) => `<dt>${esc(k.replace(" (Jorgenson 2008)", ""))}</dt><dd>${esc(v)}</dd>`)
+      .join("");
+    readout("subsurface", `<div class="readout"><h4>Mapped site conditions</h4><dl class="kv">${rows}</dl><div class="source">Sampled from Jorgenson et al. (2008), Brown et al. (2002) and Nowacki et al. (2001) at the station coordinates.</div></div>`);
+  }
+  const tbox = readout("subsurface", `<div class="readout"><h4>Soil temperature now (model)</h4><div class="muted">Loading…</div></div>`);
+  const sbox = readout("subsurface", `<div class="readout"><h4>Soil profile (SoilGrids)</h4><div class="muted">Loading…</div></div>`);
+  openMeteo(lat, lon)
+    .then((m) => {
+      if (!stillCurrent(lat, lon)) return;
+      tbox.innerHTML = `<h4>Soil temperature now (model)</h4><dl class="kv">
+        <dt>0 cm</dt><dd>${fmt(m.soil_temperature_0cm, 1, " °C")}</dd>
+        <dt>6 cm</dt><dd>${fmt(m.soil_temperature_6cm, 1, " °C")}</dd>
+        <dt>18 cm</dt><dd>${fmt(m.soil_temperature_18cm, 1, " °C")}</dd>
+        <dt>54 cm</dt><dd>${fmt(m.soil_temperature_54cm, 1, " °C")}</dd></dl>
+        <div class="source">Open-Meteo land-surface model. Compare with the station's measured profile above.</div>`;
+    })
+    .catch(() => (tbox.innerHTML = `<h4>Soil temperature now (model)</h4><div class="muted">Model data unavailable.</div>`));
+  try {
+    const r = await api(`/api/soil?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
+    if (!stillCurrent(lat, lon)) return;
+    const by = Object.fromEntries(r.layers.map((L) => [L.name, L]));
+    const depths = (by.clay || r.layers[0])?.depths || [];
+    if (!depths.length || depths.every((d, i) => r.layers.every((L) => L.depths[i]?.value == null))) {
+      sbox.innerHTML = `<h4>Soil profile (SoilGrids)</h4><div class="muted">No SoilGrids estimate here (water, ice or rock).</div>`;
+      return;
+    }
+    const cell = (name, i, d) => fmt(by[name]?.depths[i]?.value, d);
+    sbox.innerHTML = `<h4>Soil profile (SoilGrids)</h4><table class="profile"><thead><tr><th>Depth</th><th>Clay %</th><th>Sand %</th><th>Org. C g/kg</th><th>Bulk dens. kg/dm³</th></tr></thead><tbody>${depths
+      .map((d, i) => `<tr><td>${esc(d.label)}</td><td>${cell("clay", i, 0)}</td><td>${cell("sand", i, 0)}</td><td>${cell("soc", i, 0)}</td><td>${cell("bdod", i, 2)}</td></tr>`)
+      .join("")}</tbody></table><div class="source">ISRIC SoilGrids 2.0, 250 m predicted means (CC-BY 4.0). Model estimates, weakest in permafrost peatlands.</div>`;
+  } catch (e) {
+    sbox.innerHTML = `<h4>Soil profile (SoilGrids)</h4><div class="muted">${e.status === 401 ? "Sign in to query the soil profile." : `SoilGrids unavailable (${esc(e.message)}).`}</div>`;
+  }
+}
