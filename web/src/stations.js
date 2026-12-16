@@ -1,9 +1,9 @@
 // The GEOTITAN stations: pins on the globe and their live values from the Worker.
-import { Cartesian2, Cartesian3, Color, LabelStyle, VerticalOrigin, HeightReference, NearFarScalar, DistanceDisplayCondition } from "cesium";
+import { Cartesian2, Cartesian3, Color, LabelStyle, VerticalOrigin, HorizontalOrigin, HeightReference, NearFarScalar, DistanceDisplayCondition } from "cesium";
 import { asset, getLive, getSeries } from "./data.js";
 
-export const DEPTH_COLOURS = { air: "#d0d0d0", 0: "#d7301f", 15: "#fc8d59", 30: "#74add1", 50: "#4c6fd6" };
-const HEALTH = { green: "#3fbf6a", orange: "#f0a53a", red: "#e5534b" };
+import { DEPTH_COLOURS, HEALTH_COLOURS as HEALTH } from "./lib/palette.js";
+export { DEPTH_COLOURS };
 
 let meta = null;
 let live = new Map();
@@ -13,8 +13,21 @@ export async function loadStationList() {
   return meta;
 }
 
+/** Which side of the pin the name goes: stations closer than 25 km put their names apart. */
+function labelSide(s, stations) {
+  let near = null;
+  for (const o of stations) {
+    if (o === s) continue;
+    const d = distanceKm(s.lat, s.lon, o.lat, o.lon);
+    if (d < 25 && (!near || d < near.d)) near = { o, d };
+  }
+  if (!near) return "top";
+  return s.lon < near.o.lon ? "left" : "right";
+}
+
 export function addStationPins(viewer, stations) {
   for (const s of stations) {
+    const side = labelSide(s, stations);
     viewer.entities.add({
       id: `station:${s.id}`,
       name: s.id,
@@ -34,8 +47,9 @@ export function addStationPins(viewer, stations) {
         outlineColor: Color.BLACK,
         outlineWidth: 3,
         style: LabelStyle.FILL_AND_OUTLINE,
-        verticalOrigin: VerticalOrigin.BOTTOM,
-        pixelOffset: new Cartesian2(0, -12),
+        verticalOrigin: side === "top" ? VerticalOrigin.BOTTOM : VerticalOrigin.CENTER,
+        horizontalOrigin: side === "left" ? HorizontalOrigin.RIGHT : side === "right" ? HorizontalOrigin.LEFT : HorizontalOrigin.CENTER,
+        pixelOffset: side === "top" ? new Cartesian2(0, -12) : new Cartesian2(side === "left" ? -10 : 10, 0),
         scaleByDistance: new NearFarScalar(5e5, 1, 8e6, 0.55),
         distanceDisplayCondition: new DistanceDisplayCondition(0, 9e6),
         disableDepthTestDistance: Number.POSITIVE_INFINITY,

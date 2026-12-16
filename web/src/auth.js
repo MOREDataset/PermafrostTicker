@@ -28,12 +28,20 @@ export async function initAuth() {
   });
   const q = new URLSearchParams(window.location.search);
   if (q.has("code") && q.has("state")) {
+    let back = null;
     try {
-      await client.handleRedirectCallback();
+      back = (await client.handleRedirectCallback())?.appState?.returnTo || null;
     } catch (e) {
       console.warn("sign-in callback failed", e);
     }
-    window.history.replaceState({}, document.title, window.location.pathname);
+    // return to the page (and column or site report) the user signed in from; same site only
+    if (typeof back !== "string" || !back.startsWith("/") || back.startsWith("//")) back = window.location.pathname;
+    const path = back.split("?")[0];
+    if (path !== window.location.pathname && path !== "/" && path !== "/index.html") {
+      window.location.replace(back);
+      return new Promise(() => {}); // the page is being replaced
+    }
+    window.history.replaceState({}, document.title, back);
   }
   if (await client.isAuthenticated()) user = await client.getUser();
   return { preview: false, user };
@@ -44,7 +52,7 @@ export const signedIn = () => isPreview() || !!user;
 export const currentUser = () => user;
 
 export function login() {
-  return client?.loginWithRedirect();
+  return client?.loginWithRedirect({ appState: { returnTo: window.location.pathname + window.location.search } });
 }
 
 export function logout() {

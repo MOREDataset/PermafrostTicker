@@ -3,10 +3,11 @@
 import { Cartesian3, Color, PolylineGlowMaterialProperty, GeoJsonDataSource, Math as CesiumMath } from "cesium";
 import { LAYERS } from "./layers.js";
 import { signedIn, isPreview } from "./auth.js";
-import { getAsf, getSoil, STATIC } from "./data.js";
+import { getAsf, getSoil, asset, snapshotTime } from "./data.js";
 import { liveFor, stationById, series, nearestStation, DEPTH_COLOURS } from "./stations.js";
 import { nextPasses } from "./satellites.js";
 import { lineChart } from "./chart.js";
+import { toMGRS, compass, bearing } from "./lib/coords.js";
 
 const STRATA = [
   { key: "orbital", title: "Orbital", glyph: "🛰", sub: "Sentinel-1, NISAR and other Earth-observation satellites" },
@@ -25,6 +26,38 @@ let current = null;
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (v, d = 1, unit = "") => (v == null || Number.isNaN(v) ? "–" : `${Number(v).toFixed(d)}${unit}`);
+/** Small label saying what kind of number a readout holds. */
+const TAGS = { obs: "Observed", model: "Model", map: "Map", sat: "Satellite", calc: "Computed", air: "Airborne" };
+const tag = (k) => `<span class="tag t-${k}">${TAGS[k]}</span>`;
+/** ISO time as "16 Dec 14:27 AKST" (station loggers keep Alaska Standard Time). */
+function akst(iso) {
+  const d = new Date(Date.parse(iso) - 9 * 3600e3);
+  const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()];
+  return `${d.getUTCDate()} ${mon} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} AKST`;
+}
+/** Address of the full site report for a point or a station. */
+export const reportUrl = (lat, lon, stationId) =>
+  asset(stationId ? `site.html?station=${encodeURIComponent(stationId)}` : `site.html?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`);
+
+/** Keep the open column in the address bar, so the link can be shared or bookmarked. */
+function setUrl(params) {
+  const u = new URL(window.location.href);
+  for (const k of ["station", "lat", "lon"]) u.searchParams.delete(k);
+  for (const [k, v] of Object.entries(params || {})) u.searchParams.set(k, v);
+  window.history.replaceState(null, "", u);
+}
+
+async function copyText(btn, text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    const was = btn.textContent;
+    btn.textContent = "Copied";
+    setTimeout(() => (btn.textContent = was), 1400);
+  } catch {
+    window.prompt("Copy this:", text);
+  }
+}
+
 const hemi = (lat, lon) => `${Math.abs(lat).toFixed(3)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(3)}° ${lon >= 0 ? "E" : "W"}`;
 const ago = (min) => (min == null ? "–" : min < 90 ? `${min} min ago` : min < 48 * 60 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} days ago`);
 const inHours = (d) => {
@@ -46,6 +79,7 @@ export function closeColumn() {
   document.getElementById("column").hidden = true;
   clearMarker();
   clearFootprint();
+  if (current) setUrl(null);
   current = null;
 }
 
@@ -107,6 +141,17 @@ export async function openColumn({ lat, lon, stationId = null }) {
   where.innerHTML = st
     ? `${esc(st.id)} <small>${esc(st.region)} · ${hemi(lat, lon)} · ${st.elev_ft.toLocaleString()} ft</small>`
     : `${hemi(lat, lon)} <small>Clicked location</small>`;
+  setUrl(st ? { station: st.id } : { lat: lat.toFixed(5), lon: lon.toFixed(5) });
+  const mgrs = toMGRS(lat, lon, 5);
+  const actions = document.getElementById("col-actions");
+  actions.innerHTML = `<div class="btns">
+      <a class="primary" href="${reportUrl(lat, lon, st?.id)}" target="_blank" rel="noopener" title="Station record, 35-year climate and freezing indices, ground, satellite passes, forecast and downloads for this point">Open site report ↗</a>
+      <button class="ghost" data-copy="link" title="Copy a link that opens the globe at this column">Copy link</button>
+      <button class="ghost" data-copy="xy" title="Copy decimal latitude, longitude (WGS84)">Copy lat, lon</button>
+    </div>
+    <div class="col-coords">${lat.toFixed(5)}, ${lon.toFixed(5)}${mgrs ? ` · MGRS ${esc(mgrs)}` : ""}</div>`;
+  actions.querySelector('[data-copy="link"]').addEventListener("click", (e) => copyText(e.currentTarget, window.location.href));
+  actions.querySelector('[data-copy="xy"]').addEventListener("click", (e) => copyText(e.currentTarget, `${lat.toFixed(5)}, ${lon.toFixed(5)}`));
 
   const body = document.getElementById("col-body");
   body.innerHTML = STRATA.map(
@@ -209,7 +254,7 @@ function orbitalReadouts(lat, lon) {
   const passes = nextPasses(satItems, lat, lon, new Date(), 24, 20);
   readout(
     "orbital",
-    `<div class="readout"><h4>Next passes overhead (24 h, above 20°)</h4>${
+    `<div class="readout"><h4>Next passes overhead (24 h, above 20°) ${tag("calc")}</h4>${
       passes.length
         ? `<dl class="kv">${passes.slice(0, 6).map((p) => `<dt>${esc(p.meta.label)}</dt><dd>${inHours(p.time)} · max ${p.maxEl.toFixed(0)}°</dd>`).join("")}</dl>`
         : `<div class="muted">No catalogue satellite passes above 20° here in the next 24 h.</div>`
@@ -217,7 +262,7 @@ function orbitalReadouts(lat, lon) {
   );
   const box = readout(
     "orbital",
-    `<div class="readout"><h4>Latest radar acquisitions here</h4>
+    `<div class="readout"><h4>Latest radar acquisitions here ${tag("sat")}</h4>
       <div class="tabs"><button data-k="s1" class="on">Sentinel-1</button><button data-k="nisar">NISAR</button></div>
       <div class="scene-list muted">Loading…</div></div>`,
   );
@@ -271,7 +316,7 @@ async function showFootprint(geom) {
 
 // ---------------------------------------------------------------- airborne
 function airborneReadouts(lat, lon) {
-  const box = readout("airborne", `<div class="readout"><h4>Airborne radar over this point (NASA UAVSAR)</h4><div class="scene-list muted">Loading…</div></div>`);
+  const box = readout("airborne", `<div class="readout"><h4>Airborne radar over this point (NASA UAVSAR) ${tag("air")}</h4><div class="scene-list muted">Loading…</div></div>`);
   sceneList(box.querySelector(".scene-list"), "uavsar", lat, lon);
   readout(
     "airborne",
@@ -288,21 +333,22 @@ async function surfaceReadouts(lat, lon, st) {
     if (n) {
       readout(
         "surface",
-        `<div class="readout"><h4>Nearest GEOTITAN station</h4><div>${esc(n.station.id)}, ${n.km.toFixed(0)} km away
-        <button class="ghost" style="float:right;padding:2px 8px" data-open="${esc(n.station.id)}">Open</button></div></div>`,
+        `<div class="readout"><h4>Nearest GEOTITAN station</h4><div>${esc(n.station.id)}, ${n.km.toFixed(n.km < 10 ? 1 : 0)} km ${compass(bearing(lat, lon, n.station.lat, n.station.lon))}
+        <button class="ghost" style="float:right;padding:2px 8px" data-open="${esc(n.station.id)}">Open its column</button></div>
+        <div class="source">Values in this column for a point without a station come from models, maps and satellites.</div></div>`,
       ).querySelector("button")?.addEventListener("click", () => openColumn({ stationId: n.station.id }));
     }
   }
-  const box = readout("surface", `<div class="readout"><h4>Weather now (model)</h4><div class="muted">Loading…</div></div>`);
+  const box = readout("surface", `<div class="readout"><h4>Weather now ${tag("model")}</h4><div class="muted">Loading…</div></div>`);
   try {
     const m = await openMeteo(lat, lon);
     if (!stillCurrent(lat, lon)) return;
-    box.innerHTML = `<h4>Weather now (model)</h4><dl class="kv">
+    box.innerHTML = `<h4>Weather now ${tag("model")}</h4><dl class="kv">
       <dt>Air temperature, 2 m</dt><dd>${fmt(m.temperature_2m, 1, " °C")}</dd>
       <dt>Snow depth</dt><dd>${fmt(m.snow_depth == null ? null : m.snow_depth * 100, 0, " cm")}</dd>
       </dl><div class="source">Open-Meteo forecast models, hour of ${esc(m.time)} (local). Modelled, not measured.</div>`;
   } catch {
-    box.innerHTML = `<h4>Weather now (model)</h4><div class="muted">Model data unavailable.</div>`;
+    box.innerHTML = `<h4>Weather now ${tag("model")}</h4><div class="muted">Model data unavailable.</div>`;
   }
 }
 
@@ -316,18 +362,21 @@ async function stationCard(st) {
   const soilRows = st.soil_channels
     .map((c) => `<dt><span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${DEPTH_COLOURS[c.depth_cm]}"></span> Soil ${c.depth_cm} cm</dt><dd>${fmt(l.soil_c?.[c.depth_cm], 2, " °C")}</dd>`)
     .join("");
-  box.innerHTML = `<div class="head"><h4 style="margin:0">${esc(st.id)} · live</h4><span class="pill ${esc(l.health)}">${esc(l.health_reason)}</span></div>
+  const snap = snapshotTime();
+  box.innerHTML = `<div class="head"><h4 style="margin:0">${esc(st.id)} · latest ${tag("obs")}</h4><span class="pill ${esc(l.health)}">${esc(l.health_reason)}</span></div>
     <div class="big">${fmt(l.air_c, 1, " °C")} <span class="muted" style="font-size:13px">air, 2 m</span></div>
     <dl class="kv">${soilRows}
       <dt>Relative humidity</dt><dd>${fmt(l.rh_pct, 0, " %")}</dd>
       <dt>Battery</dt><dd>${fmt(l.batt_v, 2, " V")}</dd>
-      <dt>Last record</dt><dd>${ago(l.age_min)}</dd>
+      <dt>Last record</dt><dd>${l.time ? `${akst(l.time)} · ` : ""}${ago(l.age_min)}</dd>
+      ${snap ? `<dt>Files copied</dt><dd>${akst(snap)}</dd>` : ""}
       <dt>Link</dt><dd>${esc(st.connectivity)}</dd></dl>
     ${st.depth_unverified ? `<div class="flag">Soil sensor depths unverified: ${esc(st.depth_unverified)}.</div>` : ""}
     ${st.location_note ? `<div class="flag">Location: ${esc(st.location_note)}</div>` : ""}
     ${st.note ? `<div class="muted" style="margin-top:4px">${esc(st.note)}</div>` : ""}
     <div class="chart" style="margin-top:8px"><div class="muted">Loading 3-day chart…</div></div>
-    <div class="source">Logger time is Alaska Standard Time (UTC-9) all year. Values outside plausible ranges are blanked.</div>`;
+    <div class="source">Logger time is Alaska Standard Time (UTC-9) all year. Values outside plausible ranges are blanked.</div>
+    <a class="more-link" href="${reportUrl(st.lat, st.lon, st.id)}" target="_blank" rel="noopener">Whole record, ground profile, freezing season and downloads in the site report ↗</a>`;
   try {
     const s = await series(st.id, 3);
     const t = s.rows.map((r) => Date.parse(r.t));
@@ -372,35 +421,35 @@ async function subsurfaceReadouts(lat, lon, st) {
       .filter(([k]) => !k.startsWith("Ecoregion (level"))
       .map(([k, v]) => `<dt>${esc(k.replace(" (Jorgenson 2008)", ""))}</dt><dd>${esc(v)}</dd>`)
       .join("");
-    readout("subsurface", `<div class="readout"><h4>Mapped site conditions</h4><dl class="kv">${rows}</dl><div class="source">Sampled from Jorgenson et al. (2008), Brown et al. (2002) and Nowacki et al. (2001) at the station coordinates.</div></div>`);
+    readout("subsurface", `<div class="readout"><h4>Mapped site conditions ${tag("map")}</h4><dl class="kv">${rows}</dl><div class="source">Sampled from Jorgenson et al. (2008), Brown et al. (2002) and Nowacki et al. (2001) at the station coordinates.</div></div>`);
   }
-  const tbox = readout("subsurface", `<div class="readout"><h4>Soil temperature now (model)</h4><div class="muted">Loading…</div></div>`);
-  const sbox = readout("subsurface", `<div class="readout"><h4>Soil profile (SoilGrids)</h4><div class="muted">Loading…</div></div>`);
+  const tbox = readout("subsurface", `<div class="readout"><h4>Soil temperature now ${tag("model")}</h4><div class="muted">Loading…</div></div>`);
+  const sbox = readout("subsurface", `<div class="readout"><h4>Soil profile (SoilGrids) ${tag("model")}</h4><div class="muted">Loading…</div></div>`);
   openMeteo(lat, lon)
     .then((m) => {
       if (!stillCurrent(lat, lon)) return;
-      tbox.innerHTML = `<h4>Soil temperature now (model)</h4><dl class="kv">
+      tbox.innerHTML = `<h4>Soil temperature now ${tag("model")}</h4><dl class="kv">
         <dt>0 cm</dt><dd>${fmt(m.soil_temperature_0cm, 1, " °C")}</dd>
         <dt>6 cm</dt><dd>${fmt(m.soil_temperature_6cm, 1, " °C")}</dd>
         <dt>18 cm</dt><dd>${fmt(m.soil_temperature_18cm, 1, " °C")}</dd>
         <dt>54 cm</dt><dd>${fmt(m.soil_temperature_54cm, 1, " °C")}</dd></dl>
         <div class="source">Open-Meteo land-surface model. Compare with the station's measured profile above.</div>`;
     })
-    .catch(() => (tbox.innerHTML = `<h4>Soil temperature now (model)</h4><div class="muted">Model data unavailable.</div>`));
+    .catch(() => (tbox.innerHTML = `<h4>Soil temperature now ${tag("model")}</h4><div class="muted">Model data unavailable.</div>`));
   try {
     const r = await getSoil(lat, lon);
     if (!stillCurrent(lat, lon)) return;
     const by = Object.fromEntries(r.layers.map((L) => [L.name, L]));
     const depths = (by.clay || r.layers[0])?.depths || [];
     if (!depths.length || depths.every((d, i) => r.layers.every((L) => L.depths[i]?.value == null))) {
-      sbox.innerHTML = `<h4>Soil profile (SoilGrids)</h4><div class="muted">No SoilGrids estimate here (water, ice or rock).</div>`;
+      sbox.innerHTML = `<h4>Soil profile (SoilGrids) ${tag("model")}</h4><div class="muted">No SoilGrids estimate here (water, ice or rock).</div>`;
       return;
     }
     const cell = (name, i, d) => fmt(by[name]?.depths[i]?.value, d);
-    sbox.innerHTML = `<h4>Soil profile (SoilGrids)</h4><table class="profile"><thead><tr><th>Depth</th><th>Clay %</th><th>Sand %</th><th>Org. C g/kg</th><th>Bulk dens. kg/dm³</th></tr></thead><tbody>${depths
+    sbox.innerHTML = `<h4>Soil profile (SoilGrids) ${tag("model")}</h4><table class="profile"><thead><tr><th>Depth</th><th>Clay %</th><th>Sand %</th><th>Org. C g/kg</th><th>Bulk dens. kg/dm³</th></tr></thead><tbody>${depths
       .map((d, i) => `<tr><td>${esc(d.label)}</td><td>${cell("clay", i, 0)}</td><td>${cell("sand", i, 0)}</td><td>${cell("soc", i, 0)}</td><td>${cell("bdod", i, 2)}</td></tr>`)
       .join("")}</tbody></table><div class="source">ISRIC SoilGrids 2.0, 250 m predicted means (CC-BY 4.0). Model estimates, weakest in permafrost peatlands.</div>`;
   } catch (e) {
-    sbox.innerHTML = `<h4>Soil profile (SoilGrids)</h4><div class="muted">${e.status === 401 ? "Sign in to query the soil profile." : `SoilGrids unavailable (${esc(e.message)}).`}</div>`;
+    sbox.innerHTML = `<h4>Soil profile (SoilGrids) ${tag("model")}</h4><div class="muted">${e.status === 401 ? "Sign in to query the soil profile." : `SoilGrids unavailable (${esc(e.message)}).`}</div>`;
   }
 }

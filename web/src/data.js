@@ -4,6 +4,7 @@
 //    orbits as files next to the site every hour; ASF and SoilGrids are called from the browser.
 import { api } from "./auth.js";
 import { asfUrl, asfScenes, soilUrl, soilLayers, health } from "../../worker/data.js";
+import { buildRecord } from "../../worker/record.js";
 
 export const STATIC = import.meta.env.VITE_STATIC === "1";
 export const BASE = import.meta.env.BASE_URL; // "/" or "/PermafrostTicker/"
@@ -36,10 +37,14 @@ export async function getTle() {
   return { text: await r.text(), source: "bundled snapshot (16 Dec 2026)" };
 }
 
+let snapshot = null; // when GitHub Actions wrote the station files (static build only)
+export const snapshotTime = () => snapshot;
+
 /** Latest values for every station. */
 export async function getLive() {
   if (!STATIC) return (await api("/api/stations")).live;
   const j = await getJson(asset("data/live/stations.json"));
+  snapshot = j.written || null;
   // the file was written up to an hour ago: recompute the age and health for now
   return j.live.map((l) => {
     if (!l.time) return l;
@@ -64,7 +69,23 @@ export async function getAsf(kind, lat, lon) {
 }
 
 /** SoilGrids profile at a point. */
-export async function getSoil(lat, lon) {
-  if (!STATIC) return api(`/api/soil?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
-  return { lat, lon, layers: soilLayers(await getJson(soilUrl(lat, lon))) };
+export async function getSoil(lat, lon, props) {
+  if (!STATIC && !props) return api(`/api/soil?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
+  const url = soilUrl(lat, lon, props);
+  return { lat, lon, url, layers: soilLayers(await getJson(url)) };
 }
+
+/**
+ * The station's whole record (hourly and daily values, completeness, battery) for the site report.
+ * The Worker build has no whole-record endpoint (too heavy for a request), so it rebuilds the same
+ * structure from the last 7 days.
+ */
+export async function getRecord(st) {
+  if (STATIC) return getJson(asset(`data/live/${st.id}_record.json`));
+  const s = await api(`/api/stations/${st.id}?days=7`);
+  const rows = s.rows.map((r) => ({ ...r, TIMESTAMP: r.t.slice(0, 19).replace("T", " ") }));
+  return { ...buildRecord(st, rows), partial: "last 7 days only" };
+}
+
+/** Download links for the station's whole record, when the build provides them. */
+export const recordCsvUrl = (id) => (STATIC ? asset(`data/live/${id}_qtrhrly.csv`) : null);

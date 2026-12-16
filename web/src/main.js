@@ -1,13 +1,14 @@
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
 import { ScreenSpaceEventHandler, ScreenSpaceEventType, Cartographic, Math as CesiumMath, JulianDate, defined, PointPrimitive, Label } from "cesium";
-import { createGlobe, idleSpin, setBase, ARCTIC_VIEW } from "./globe.js";
+import { createGlobe, idleSpin, setBase, addGraticule, ARCTIC_VIEW } from "./globe.js";
 import { loadSatellites, altitudeKm } from "./satellites.js";
 import { initAuth, login, logout, signedIn, isPreview, currentUser } from "./auth.js";
-import { loadStationList, addStationPins, refreshLive, paintHealth } from "./stations.js";
-import { initColumn, setSatellites, openColumn, closeColumn, esc } from "./column.js";
+import { loadStationList, addStationPins, refreshLive, paintHealth, stationById } from "./stations.js";
+import { initColumn, setSatellites, openColumn, closeColumn, flyTo, esc } from "./column.js";
 import { aboutHtml } from "./about.js";
-import { STATIC } from "./data.js";
+import { STATIC, snapshotTime } from "./data.js";
+import { parseLocation, toMGRS } from "./lib/coords.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -19,13 +20,24 @@ initColumn(viewer, []);
 // ---------------------------------------------------------------- sign-in
 const auth = await initAuth();
 renderUser();
-if (auth.preview) {
-  const b = $("banner");
-  b.textContent = STATIC
-    ? "Preview on GitHub Pages: no sign-in yet. Station data and satellite orbits refresh every hour."
+$("banner-close").addEventListener("click", () => ($("banner").hidden = true));
+function renderBanner() {
+  if (!auth.preview) return;
+  const snap = snapshotTime();
+  let when = "";
+  if (snap) {
+    const min = Math.round((Date.now() - Date.parse(snap)) / 60000);
+    const d = new Date(Date.parse(snap) - 9 * 3600e3);
+    const hhmm = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+    const mon = d.toLocaleString("en", { month: "short", timeZone: "UTC" });
+    when = ` Station files were last copied from the loggers ${d.getUTCDate()} ${mon} ${hhmm} AKST (${min < 90 ? `${min} min` : `${(min / 60).toFixed(1)} h`} ago).`;
+  }
+  $("banner-text").textContent = STATIC
+    ? `Preview on GitHub Pages, without sign-in.${when}`
     : "Preview mode: sign-in is not set up yet. All layers and station data are open.";
-  b.hidden = false;
+  $("banner").hidden = false;
 }
+renderBanner();
 
 function renderUser() {
   const box = $("user-box");
@@ -45,10 +57,17 @@ function renderUser() {
 const stations = await loadStationList();
 addStationPins(viewer, stations);
 if (signedIn()) {
-  const tick = () => refreshLive().then(() => paintHealth(viewer)).catch((e) => console.warn("station data:", e.message));
+  const tick = () =>
+    refreshLive()
+      .then(() => {
+        paintHealth(viewer);
+        renderBanner();
+      })
+      .catch((e) => console.warn("station data:", e.message));
   tick();
   setInterval(tick, 10 * 60_000);
 }
+const graticule = addGraticule(viewer);
 
 const sats = await loadSatellites(viewer, (msg) => ($("btn-time").title = msg));
 setSatellites(sats.items);
@@ -69,6 +88,100 @@ $("btn-time").addEventListener("click", () => {
 });
 
 $("base-select").addEventListener("change", (e) => setBase(viewer, e.target.value));
+
+$("btn-grid").addEventListener("click", (e) => {
+  graticule.show = !graticule.show;
+  e.currentTarget.classList.toggle("on", graticule.show);
+  e.currentTarget.setAttribute("aria-pressed", String(graticule.show));
+});
+
+// ---------------------------------------------------------------- open a column (click, link or search)
+function go(where) {
+  $("hint").classList.add("gone");
+  spin.stop();
+  if (!signedIn()) {
+    const st = where.stationId ? stationById(where.stationId) : null;
+    flyTo(st ? st.lat : where.lat, st ? st.lon : where.lon, 1_400_000);
+    $("signin").hidden = false;
+    return;
+  }
+  openColumn(where);
+}
+
+// a shared link: ?station=DBNF22 or ?lat=68.6&lon=-149.6
+{
+  const q = new URLSearchParams(window.location.search);
+  const id = q.get("station");
+  const lat = Number(q.get("lat"));
+  const lon = Number(q.get("lon"));
+  if (id && stationById(id.toUpperCase())) go({ stationId: id.toUpperCase() });
+  else if (q.has("lat") && q.has("lon") && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) go({ lat, lon });
+}
+
+// ---------------------------------------------------------------- search
+const searchMsg = (text) => {
+  const m = $("search-msg");
+  m.textContent = text || "";
+  m.hidden = !text;
+  if (text) setTimeout(() => (m.hidden = true), 5000);
+};
+$("search").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("search-input").value.trim();
+  if (!text) return;
+  const st = stations.find((s) => s.id.toUpperCase() === text.toUpperCase());
+  if (st) {
+    searchMsg("");
+    return go({ stationId: st.id });
+  }
+  const p = parseLocation(text);
+  if (p) {
+    searchMsg("");
+    return go({ lat: p.lat, lon: p.lon });
+  }
+  // a place name: OpenStreetMap Nominatim, one request per search
+  searchMsg("Searching OpenStreetMap…");
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(text)}`, { headers: { "accept-language": "en" } });
+    const hits = r.ok ? await r.json() : [];
+    if (!hits.length) return searchMsg(`Nothing found for "${text}". Try coordinates such as 68.63, -149.59 or an MGRS reference.`);
+    searchMsg(hits[0].display_name);
+    go({ lat: Number(hits[0].lat), lon: Number(hits[0].lon) });
+  } catch {
+    searchMsg("Place search is unavailable. Coordinates and MGRS still work.");
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && document.activeElement?.tagName !== "INPUT") {
+    e.preventDefault();
+    $("search-input").focus();
+  }
+});
+
+// ---------------------------------------------------------------- status bar: satellite clock and cursor position
+const pad = (n) => String(n).padStart(2, "0");
+setInterval(() => {
+  const d = JulianDate.toDate(viewer.clock.currentTime);
+  const mon = d.toLocaleString("en", { month: "short", timeZone: "UTC" });
+  $("sb-clock").textContent = `Satellites at ${d.getUTCDate()} ${mon} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC${realTime ? "" : " (60× speed)"}`;
+}, 500);
+let posFrame = 0;
+function showPosition(screenPos) {
+  if (posFrame) return;
+  posFrame = requestAnimationFrame(() => {
+    posFrame = 0;
+    const cart = viewer.camera.pickEllipsoid(screenPos, viewer.scene.globe.ellipsoid);
+    if (!cart) {
+      $("sb-pos").textContent = "";
+      return;
+    }
+    const c = Cartographic.fromCartesian(cart);
+    const lat = CesiumMath.toDegrees(c.latitude);
+    const lon = CesiumMath.toDegrees(c.longitude);
+    const mgrs = toMGRS(lat, lon, 4);
+    $("sb-pos").textContent = `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? "E" : "W"}${mgrs ? ` · MGRS ${mgrs}` : " · polar (UPS)"}`;
+  });
+}
 
 $("about-body").innerHTML = aboutHtml(stations);
 $("btn-about").addEventListener("click", () => ($("about").hidden = false));
@@ -96,6 +209,7 @@ function pickedProps(pos) {
 }
 
 handler.setInputAction((move) => {
+  showPosition(move.endPosition);
   const props = pickedProps(move.endPosition);
   if (!props) {
     tooltip.hidden = true;
@@ -134,7 +248,9 @@ handler.setInputAction((click) => {
   const cart = viewer.camera.pickEllipsoid(click.position, viewer.scene.globe.ellipsoid);
   if (!cart) return;
   const c = Cartographic.fromCartesian(cart);
-  openColumn({ lat: CesiumMath.toDegrees(c.latitude), lon: CesiumMath.toDegrees(c.longitude) });
+  // round to 5 decimals (about 1 m) so the column, its link and the site report name the same point
+  const r5 = (x) => Math.round(x * 1e5) / 1e5;
+  openColumn({ lat: r5(CesiumMath.toDegrees(c.latitude)), lon: r5(CesiumMath.toDegrees(c.longitude)) });
 }, ScreenSpaceEventType.LEFT_CLICK);
 
 function showSatCard(p) {

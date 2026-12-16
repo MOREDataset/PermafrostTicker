@@ -18,21 +18,12 @@ import {
 } from "cesium";
 import { SATELLITES } from "./satellite-catalog.js";
 import { getTle } from "./data.js";
+import { parseTle, nextPasses } from "./lib/orbits.js";
+
+export { parseTle, nextPasses };
 
 const STEP_S = 60;
 const HALF_WINDOW_S = 6 * 3600;
-
-export function parseTle(text) {
-  const lines = text.split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
-  const out = new Map();
-  for (let i = 0; i + 2 < lines.length; i++) {
-    if (lines[i + 1]?.startsWith("1 ") && lines[i + 2]?.startsWith("2 ")) {
-      out.set(lines[i].trim(), sat.twoline2satrec(lines[i + 1], lines[i + 2]));
-      i += 2;
-    }
-  }
-  return out;
-}
 
 /** Earth-fixed position (metres) of a satellite at a JS Date, or null. */
 export function ecef(satrec, date) {
@@ -122,32 +113,4 @@ export async function loadSatellites(viewer, onStatus = () => {}) {
 
   onStatus(`${items.length} satellites · orbits from ${source}`);
   return { items, source };
-}
-
-/**
- * Upcoming passes over a point: first time in the next `hours` that each satellite rises
- * above `minElevDeg`, and its maximum elevation in that pass.
- */
-export function nextPasses(items, lat, lon, from = new Date(), hours = 24, minElevDeg = 20) {
-  const observer = { latitude: sat.degreesToRadians(lat), longitude: sat.degreesToRadians(lon), height: 0.3 };
-  const out = [];
-  for (const it of items) {
-    let start = null;
-    let maxEl = 0;
-    for (let s = 0; s <= hours * 3600; s += 30) {
-      const d = new Date(from.getTime() + s * 1000);
-      const pv = sat.propagate(it.satrec, d);
-      if (!pv || !pv.position || typeof pv.position === "boolean") continue;
-      const look = sat.ecfToLookAngles(observer, sat.eciToEcf(pv.position, sat.gstime(d)));
-      const el = sat.radiansToDegrees(look.elevation);
-      if (el >= minElevDeg) {
-        if (!start) start = d;
-        maxEl = Math.max(maxEl, el);
-      } else if (start) {
-        break;
-      }
-    }
-    if (start) out.push({ meta: it.meta, time: start, maxEl });
-  }
-  return out.sort((a, b) => a.time - b.time);
 }
