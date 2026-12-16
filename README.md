@@ -1,4 +1,18 @@
-# Alaska permafrost station dashboard
+# GEOTITAN data-column globe
+
+A CesiumJS globe of the circum-Arctic (no Cesium ion account) with Earth-observation satellites on
+their real orbits. Click any point to open its **data column**: Orbital, Airborne, Surface and
+Subsurface strata, each with public data layers and live readouts. The Surface stratum holds the
+six Starlink-connected UND Alaska Permafrost Network stations.
+
+* Front end: `web/` (Vite, CesiumJS, satellite.js, Auth0 SPA SDK)
+* Server: `worker/` (Cloudflare Worker: station files, satellite orbits, data proxies, sign-in check)
+* Deploy and sign-in setup: [DEPLOY.md](DEPLOY.md)
+* Run locally: `npm install`, `npm run dev`, open http://localhost:8787 · tests: `npm test`
+
+---
+
+# Alaska permafrost station dashboard (Streamlit, previous site)
 
 Streamlit dashboard for the UND Alaska Permafrost Network stations (Brooks Range and
 Yukon–Tanana Uplands): live air and soil temperatures, degree-days, station health and

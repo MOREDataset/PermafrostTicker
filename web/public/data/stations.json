@@ -1,0 +1,241 @@
+{
+ "source": "UND Alaska Permafrost Network station list (station_data_survey/tableau/stations.csv) and field notes, 2026-10-14. Pending check against the und-dalton station wiki.",
+ "stations": [
+  {
+   "id": "DYTF20",
+   "name": "Permafrost Station DYTF20",
+   "region": "Yukon Tanana Uplands",
+   "lat": 65.8259,
+   "lon": -149.5346,
+   "elev_ft": 1924,
+   "location_note": null,
+   "note": "Modem labelled SM-DYTF05 (reused program).",
+   "colour": "#E69F00",
+   "connectivity": "Starlink",
+   "soil_channels": [
+    {
+     "channel": 1,
+     "depth_cm": 0
+    },
+    {
+     "channel": 2,
+     "depth_cm": 15
+    },
+    {
+     "channel": 3,
+     "depth_cm": 30
+    },
+    {
+     "channel": 4,
+     "depth_cm": 50
+    }
+   ],
+   "depth_unverified": "the 15 cm sensor has a much larger daily swing than the 0 cm sensor",
+   "site": {
+    "Permafrost extent (Jorgenson 2008)": "Continuous (>90%)",
+    "Ground ice (Jorgenson 2008)": "High",
+    "Soil texture": "Silty",
+    "Surficial deposit": "Eolian: Loess",
+    "Thermokarst landforms": "Deep Thermokarst Lakes, Basins, Troughs, Pits",
+    "Mapped MAAT (C)": "-5",
+    "Ecoregion": "Ray Mountains",
+    "IPA permafrost / ground ice (Brown et al.)": "Discontinuous (50-90%), low ice (0-10%), thick overburden",
+    "Ecoregion (level 2)": "Intermontane Boreal"
+   }
+  },
+  {
+   "id": "DBSF10",
+   "name": "Permafrost Station #10",
+   "region": "Southern Foothills, Brooks Range",
+   "lat": 66.138185,
+   "lon": -150.173455,
+   "elev_ft": 811,
+   "location_note": "Approximate: camera GPS of the pre-upgrade UND Site 10 (photos 24 May 2026); the August 2026 mast may be offset. Elevation from USGS 3DEP.",
+   "note": "Region label pending: reference maps place the site in the Ray Mountains ecoregion.",
+   "colour": "#56B4E9",
+   "connectivity": "Starlink",
+   "soil_channels": [
+    {
+     "channel": 1,
+     "depth_cm": 0
+    },
+    {
+     "channel": 2,
+     "depth_cm": 15
+    },
+    {
+     "channel": 3,
+     "depth_cm": 30
+    },
+    {
+     "channel": 4,
+     "depth_cm": 50
+    }
+   ],
+   "depth_unverified": null,
+   "site": {
+    "Permafrost extent (Jorgenson 2008)": "Continuous (>90%)",
+    "Ground ice (Jorgenson 2008)": "Moderate",
+    "Soil texture": "Rocky",
+    "Surficial deposit": "Colluvial: Hillside",
+    "Thermokarst landforms": "Thaw Slumps, Gullies, Water Tracks",
+    "Mapped MAAT (C)": "-6",
+    "Ecoregion": "Ray Mountains",
+    "IPA permafrost / ground ice (Brown et al.)": "Discontinuous (50-90%), medium ice (10-20%), thick overburden",
+    "Ecoregion (level 2)": "Intermontane Boreal"
+   }
+  },
+  {
+   "id": "DBSF27",
+   "name": "Permafrost Station DBSF27",
+   "region": "Southern Foothills, Brooks Range",
+   "lat": 67.684157,
+   "lon": -149.726958,
+   "elev_ft": 1466,
+   "location_note": "Field photo GPS puts the station at 67.69440, -149.73215, 1.2 km NNW of these coordinates. Not yet resolved.",
+   "note": null,
+   "colour": "#009E73",
+   "connectivity": "Starlink",
+   "soil_channels": [
+    {
+     "channel": 1,
+     "depth_cm": 0
+    },
+    {
+     "channel": 2,
+     "depth_cm": 15
+    }
+   ],
+   "depth_unverified": null,
+   "site": {
+    "Permafrost extent (Jorgenson 2008)": "Continuous (>90%)",
+    "Ground ice (Jorgenson 2008)": "Variable",
+    "Soil texture": "Rocky",
+    "Surficial deposit": "Glacial: Old",
+    "Thermokarst landforms": "Glacial Thermokarst (TK Lakes, Thaw Slumps)",
+    "Mapped MAAT (C)": "-7",
+    "Ecoregion": "Brooks Range",
+    "IPA permafrost / ground ice (Brown et al.)": "Continuous (90-100%), low ice (0-10%), thin overburden / bedrock",
+    "Ecoregion (level 2)": "Arctic Tundra"
+   }
+  },
+  {
+   "id": "DBNF26",
+   "name": "Permafrost Station DBNF26",
+   "region": "Northern Foothills, Brooks Range (Atigun Pass)",
+   "lat": 68.108451,
+   "lon": -149.532086,
+   "elev_ft": 3541,
+   "location_note": "Field photo GPS (4-5 Oct 2026) puts the station at 68.17793, -149.42887, 8.8 km NE of these coordinates. Not yet resolved.",
+   "note": null,
+   "colour": "#CC79A7",
+   "connectivity": "Starlink",
+   "soil_channels": [
+    {
+     "channel": 1,
+     "depth_cm": 0
+    },
+    {
+     "channel": 2,
+     "depth_cm": 15
+    }
+   ],
+   "depth_unverified": "the 0 cm and 15 cm sensors have almost the same large daily swing",
+   "site": {
+    "Permafrost extent (Jorgenson 2008)": "Continuous (>90%)",
+    "Ground ice (Jorgenson 2008)": "Low",
+    "Soil texture": "Rocky",
+    "Surficial deposit": "Bedrock",
+    "Thermokarst landforms": "Thaw Stable, Ice-poor",
+    "Mapped MAAT (C)": "-8",
+    "Ecoregion": "Brooks Range",
+    "IPA permafrost / ground ice (Brown et al.)": "Continuous (90-100%), low ice (0-10%), thin overburden / bedrock",
+    "Ecoregion (level 2)": "Arctic Tundra"
+   }
+  },
+  {
+   "id": "DBNF22",
+   "name": "Permafrost Station DBNF22",
+   "region": "Northern Foothills, Brooks Range",
+   "lat": 68.628139,
+   "lon": -149.592644,
+   "elev_ft": 2392,
+   "location_note": null,
+   "note": null,
+   "colour": "#0072B2",
+   "connectivity": "Starlink",
+   "soil_channels": [
+    {
+     "channel": 1,
+     "depth_cm": 0
+    },
+    {
+     "channel": 2,
+     "depth_cm": 15
+    },
+    {
+     "channel": 3,
+     "depth_cm": 30
+    },
+    {
+     "channel": 4,
+     "depth_cm": 50
+    }
+   ],
+   "depth_unverified": null,
+   "site": {
+    "Permafrost extent (Jorgenson 2008)": "Continuous (>90%)",
+    "Ground ice (Jorgenson 2008)": "Variable",
+    "Soil texture": "Rocky",
+    "Surficial deposit": "Glacial: Old",
+    "Thermokarst landforms": "Glacial Thermokarst (TK Lakes, Thaw Slumps)",
+    "Mapped MAAT (C)": "-10",
+    "Ecoregion": "Brooks Foothills",
+    "IPA permafrost / ground ice (Brown et al.)": "Continuous (90-100%), medium ice (10-20%), thick overburden",
+    "Ecoregion (level 2)": "Arctic Tundra"
+   }
+  },
+  {
+   "id": "DBNF23",
+   "name": "Permafrost Station DBNF23",
+   "region": "Northern Foothills, Brooks Range",
+   "lat": 68.640056,
+   "lon": -149.515086,
+   "elev_ft": 2967,
+   "location_note": null,
+   "note": "Logger program is named DBNF09 internally (reused program file); data are DBNF23.",
+   "colour": "#D55E00",
+   "connectivity": "Starlink",
+   "soil_channels": [
+    {
+     "channel": 1,
+     "depth_cm": 0
+    },
+    {
+     "channel": 2,
+     "depth_cm": 15
+    },
+    {
+     "channel": 3,
+     "depth_cm": 30
+    },
+    {
+     "channel": 4,
+     "depth_cm": 50
+    }
+   ],
+   "depth_unverified": "all sensors have a very small daily swing (< 0.1 C)",
+   "site": {
+    "Permafrost extent (Jorgenson 2008)": "Continuous (>90%)",
+    "Ground ice (Jorgenson 2008)": "Variable",
+    "Soil texture": "Rocky",
+    "Surficial deposit": "Glacial: Old",
+    "Thermokarst landforms": "Glacial Thermokarst (TK Lakes, Thaw Slumps)",
+    "Mapped MAAT (C)": "-10",
+    "Ecoregion": "Brooks Foothills",
+    "IPA permafrost / ground ice (Brown et al.)": "Continuous (90-100%), medium ice (10-20%), thick overburden",
+    "Ecoregion (level 2)": "Arctic Tundra"
+   }
+  }
+ ]
+}

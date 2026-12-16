@@ -1,0 +1,27 @@
+import { defineConfig } from "vite";
+import { cpSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const cesiumSource = fileURLToPath(new URL("../node_modules/cesium/Build/Cesium", import.meta.url));
+const outDir = fileURLToPath(new URL("../dist", import.meta.url));
+
+// CesiumJS needs its Workers, Assets, ThirdParty and Widgets folders served as plain files;
+// CESIUM_BASE_URL tells it where. No Cesium ion account or token is used anywhere.
+const copyCesium = {
+  name: "copy-cesium-assets",
+  apply: "build",
+  closeBundle() {
+    for (const d of ["Workers", "ThirdParty", "Assets", "Widgets"]) {
+      cpSync(`${cesiumSource}/${d}`, `${outDir}/cesium/${d}`, { recursive: true });
+    }
+  },
+};
+
+export default defineConfig({
+  root: fileURLToPath(new URL(".", import.meta.url)),
+  build: { outDir, emptyOutDir: true, chunkSizeWarningLimit: 6000 },
+  define: { CESIUM_BASE_URL: JSON.stringify("/cesium/") },
+  plugins: [copyCesium],
+  // satellite.js ships optional WebAssembly workers that use top-level await
+  worker: { format: "es" },
+});
