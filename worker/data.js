@@ -2,6 +2,7 @@
 // (scripts/build-static-data.mjs, run by GitHub Actions). Plain JavaScript, no platform APIs
 // beyond fetch, so it runs in both places.
 import { parseHeader, parseRecords, listingNames, qc } from "./toa5.js";
+import { batteryColumn } from "./record.js";
 
 export const STATION_BASE = "https://gwscientific.com/remote/UND_DOT_RWIS/";
 const LOGGER_OFFSET = "-09:00"; // logger clocks run on Alaska Standard Time all year
@@ -81,8 +82,22 @@ export async function readTable(station, table, tailBytes) {
     let rows = qc(parseRecords(body, header.names, true));
     const cut = INSTALL_CUTOFF[station];
     if (cut) rows = rows.filter((r) => r.TIMESTAMP >= cut);
-    return { rows, file: name };
+    return { rows, file: name, names: header.names };
   });
+}
+
+/** A whole station table (for the GitHub Actions build; several MB, so not for the Worker). */
+export async function readFullTable(station, table) {
+  const names = await stationFiles(station);
+  const name = names.find((n) => n.endsWith(`_${table}.dat`));
+  if (!name) return { rows: [], file: null, names: [] };
+  const url = `${STATION_BASE}${station}/data/${encodeURIComponent(name)}`;
+  const { text } = await fetchText(url);
+  const header = parseHeader(text.slice(0, 8192));
+  let rows = qc(parseRecords(text, header.names, false));
+  const cut = INSTALL_CUTOFF[station];
+  if (cut) rows = rows.filter((r) => r.TIMESTAMP >= cut);
+  return { rows, file: name, names: header.names, url };
 }
 
 const iso = (ts) => (ts ? ts.replace(" ", "T") + LOGGER_OFFSET : null);
@@ -108,8 +123,11 @@ export async function latest(st) {
       out.rh_pct = row.RH ?? null;
       out.soil_c = Object.fromEntries(st.soil_channels.map((c) => [c.depth_cm, row[`SoilT_${c.channel}_C`] ?? null]));
     }
-    const drow = d.rows.at(-1);
-    out.batt_v = drow ? (drow.Batt_V ?? drow.Batt_V_Avg ?? null) : null;
+    // the newest hourly diagnostics row with a plausible battery voltage
+    const bcol = batteryColumn(d.names || []);
+    const drow = bcol ? d.rows.findLast((r) => r[bcol] != null) : null;
+    out.batt_v = drow ? drow[bcol] : null;
+    out.batt_time = drow ? iso(drow.TIMESTAMP) : null;
   } catch (e) {
     out.error = String(e.message || e);
   }
@@ -165,9 +183,9 @@ export function asfScenes(gj) {
   return scenes.sort((a, b) => (a.time < b.time ? 1 : -1));
 }
 
-export function soilUrl(lat, lon) {
+export function soilUrl(lat, lon, props = ["clay", "sand", "soc", "bdod"]) {
   const p = new URLSearchParams({ lon: lon.toFixed(4), lat: lat.toFixed(4), value: "mean" });
-  for (const prop of ["clay", "sand", "soc", "bdod"]) p.append("property", prop);
+  for (const prop of props) p.append("property", prop);
   for (const d of ["0-5cm", "5-15cm", "15-30cm", "30-60cm", "60-100cm"]) p.append("depth", d);
   return `https://rest.isric.org/soilgrids/v2.0/properties/query?${p}`;
 }

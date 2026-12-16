@@ -18,11 +18,17 @@
           <div class="subtitle">One data column, from orbit to permafrost</div>
         </div>
       </div>
+      <form id="search" role="search" autocomplete="off">
+        <input id="search-input" type="search" placeholder="Go to: 68.63, -149.59 · MGRS · station · place" aria-label="Go to coordinates, MGRS, a station ID or a place name" title="Decimal degrees, degrees-minutes-seconds, MGRS, a station ID (e.g. DBNF22) or a place name. Press / to focus." />
+        <div id="search-msg" hidden></div>
+      </form>
       <nav>
         <button id="btn-home" class="ghost" title="Back to the circum-Arctic view">Arctic view</button>
         <button id="btn-time" class="ghost" title="Switch satellite speed">Satellites: 60× speed</button>
+        <button id="btn-grid" class="ghost on" title="Show or hide latitude and longitude lines" aria-pressed="true">Grid</button>
         <select id="base-select" title="Base map">
           <option value="esri">Base: Esri World Imagery</option>
+          <option value="topo">Base: Esri World Topographic</option>
           <option value="bluemarble">Base: NASA Blue Marble</option>
         </select>
         <button id="btn-about" class="ghost">About</button>
@@ -30,7 +36,7 @@
       </nav>
     </header>
 
-    <div id="banner" hidden></div>
+    <div id="banner" hidden><span id="banner-text"></span><button id="banner-close" class="icon" title="Hide">×</button></div>
 
     <div id="hint">Click anywhere on the Arctic to open its data column. Pins are the GEOTITAN Starlink-connected stations.</div>
 
@@ -40,13 +46,15 @@
           <div class="col-kicker">Data column</div>
           <div id="col-where" class="col-where"></div>
         </div>
-        <button id="col-close" class="icon" title="Close">×</button>
+        <button id="col-close" class="icon" title="Close (Esc)">×</button>
       </div>
+      <div id="col-actions" class="col-actions"></div>
       <div id="col-body"></div>
     </aside>
 
     <div id="sat-card" hidden></div>
     <div id="tooltip" hidden></div>
+    <div id="statusbar" aria-live="off"><span id="sb-clock"></span><span id="sb-pos"></span></div>
 
     <div id="about" class="modal" hidden>
       <div class="modal-box">

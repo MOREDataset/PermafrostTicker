@@ -23,7 +23,18 @@ const base = process.env.VITE_BASE || "/";
 export default defineConfig({
   base,
   root: fileURLToPath(new URL(".", import.meta.url)),
-  build: { outDir, emptyOutDir: true, chunkSizeWarningLimit: 6000 },
+  build: {
+    outDir,
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 6000,
+    // two pages: the globe (index.html) and the printable site report (site.html)
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        site: fileURLToPath(new URL("./site.html", import.meta.url)),
+      },
+    },
+  },
   define: { CESIUM_BASE_URL: JSON.stringify(`${base}cesium/`) },
   plugins: [copyCesium],
   // satellite.js ships optional WebAssembly workers that use top-level await

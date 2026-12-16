@@ -134,7 +134,7 @@ export const LAYERS = {
       meta: "Share of ground underlain by permafrost. Alaska only, 1:250,000.",
       source: JORGENSON,
       legend: classLegend(PF_EXTENT),
-      add: (v) => geojsonLayer(v, asset("layers/jorgenson_permafrost_extent.geojson"), "pf_extent", (c) => PF_EXTENT[c] || "#ccc"),
+      add: (v) => geojsonLayer(v, asset("layers/jorgenson_permafrost_extent.geo.json"), "pf_extent", (c) => PF_EXTENT[c] || "#ccc"),
     },
     {
       id: "ground_ice",
@@ -142,7 +142,7 @@ export const LAYERS = {
       meta: "Excess ice in the upper permafrost; high-ice ground settles when it thaws. Alaska only.",
       source: JORGENSON,
       legend: classLegend(GROUND_ICE),
-      add: (v) => geojsonLayer(v, asset("layers/jorgenson_ground_ice.geojson"), "ICECLOWASS", (c) => GROUND_ICE[c] || "#ccc"),
+      add: (v) => geojsonLayer(v, asset("layers/jorgenson_ground_ice.geo.json"), "ICECLOWASS", (c) => GROUND_ICE[c] || "#ccc"),
     },
     {
       id: "ipa",
@@ -151,7 +151,7 @@ export const LAYERS = {
       source: "Brown et al. (2002), Circum-Arctic Map of Permafrost and Ground-Ice Conditions v2, NSIDC GGD318",
       link: "https://nsidc.org/data/ggd318",
       legend: classLegend(IPA_EXTENT),
-      add: (v) => geojsonLayer(v, asset("layers/brown_ipa_permafrost_ground_ice.geojson"), "ipa_class", ipaColour),
+      add: (v) => geojsonLayer(v, asset("layers/brown_ipa_permafrost_ground_ice.geo.json"), "ipa_class", ipaColour),
     },
     {
       id: "clay",
