@@ -1,5 +1,27 @@
 # Putting the GEOTITAN globe online
 
+## 0. Quick preview on GitHub Pages (no accounts needed)
+
+The workflow `.github/workflows/pages.yml` builds a server-free version of the site and publishes it at
+**https://moredataset.github.io/PermafrostTicker/**. Station data and satellite orbits are fetched by
+GitHub Actions and saved next to the site; there is no sign-in on this version.
+
+One-time setup on github.com (repository **PermafrostTicker** → **Settings**):
+
+1. **Pages** (left menu) → **Build and deployment** → **Source**: choose **GitHub Actions**.
+2. **Environments** (left menu) → **github-pages** → under **Deployment branches and tags**, click
+   **Add deployment branch or tag rule**, type `geotitan-globe`, click **Add rule**.
+   (Skip this step once the branch is merged into `main`.)
+3. **Actions** tab → **GEOTITAN site on GitHub Pages** → **Run workflow** → pick branch
+   `geotitan-globe` → **Run workflow**. After about 3 minutes the site is live at the address above.
+
+Every push re-publishes the site. The hourly refresh of station data starts once the workflow is on
+`main` (GitHub only runs schedules from the default branch); until then, re-run step 3 to refresh.
+
+Everything on this version is public: anyone with the address can see it.
+
+---
+
 The GEOTITAN site is a static web app (`web/`) plus a small Cloudflare Worker (`worker/`).
 Both deploy together, for free, from this GitHub repository. The old Streamlit dashboard in
 `app/` is untouched and keeps running on Streamlit Community Cloud until you retire it.

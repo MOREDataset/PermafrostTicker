@@ -2,11 +2,14 @@
 // Worker (/api/config); when they are missing the site runs in preview mode with no sign-in.
 import { createAuth0Client } from "@auth0/auth0-spa-js";
 
+const STATIC = import.meta.env.VITE_STATIC === "1";
+
 let client = null;
 let config = { auth: null, preview: true };
 let user = null;
 
 export async function initAuth() {
+  if (STATIC) return { preview: true, user: null }; // GitHub Pages build: no server, no sign-in
   try {
     const r = await fetch("/api/config");
     if (r.ok) config = await r.json();

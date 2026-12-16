@@ -17,10 +17,14 @@ const copyCesium = {
   },
 };
 
+// GitHub Pages serves the site under /<repo>/; VITE_BASE sets that prefix (default "/").
+const base = process.env.VITE_BASE || "/";
+
 export default defineConfig({
+  base,
   root: fileURLToPath(new URL(".", import.meta.url)),
   build: { outDir, emptyOutDir: true, chunkSizeWarningLimit: 6000 },
-  define: { CESIUM_BASE_URL: JSON.stringify("/cesium/") },
+  define: { CESIUM_BASE_URL: JSON.stringify(`${base}cesium/`) },
   plugins: [copyCesium],
   // satellite.js ships optional WebAssembly workers that use top-level await
   worker: { format: "es" },

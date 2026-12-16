@@ -1,0 +1,53 @@
+# Builds the GEOTITAN globe as a static site and publishes it on GitHub Pages.
+# Runs on every push to the branches below, every hour (station data + satellite orbits),
+# and on demand (Actions tab -> "GEOTITAN site on GitHub Pages" -> Run workflow).
+name: GEOTITAN site on GitHub Pages
+
+on:
+  push:
+    branches: [main, geotitan-globe]
+  schedule:
+    - cron: "17 * * * *" # hourly; GitHub runs schedules from the default branch only
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build the site
+        run: npm run build
+        env:
+          VITE_STATIC: "1"
+          VITE_BASE: /${{ github.event.repository.name }}/
+      - name: Fetch station data and satellite orbits
+        run: node scripts/build-static-data.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

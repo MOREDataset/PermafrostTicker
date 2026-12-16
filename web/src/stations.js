@@ -1,6 +1,6 @@
 // The GEOTITAN stations: pins on the globe and their live values from the Worker.
 import { Cartesian2, Cartesian3, Color, LabelStyle, VerticalOrigin, HeightReference, NearFarScalar, DistanceDisplayCondition } from "cesium";
-import { api } from "./auth.js";
+import { asset, getLive, getSeries } from "./data.js";
 
 export const DEPTH_COLOURS = { air: "#d0d0d0", 0: "#d7301f", 15: "#fc8d59", 30: "#74add1", 50: "#4c6fd6" };
 const HEALTH = { green: "#3fbf6a", orange: "#f0a53a", red: "#e5534b" };
@@ -9,7 +9,7 @@ let meta = null;
 let live = new Map();
 
 export async function loadStationList() {
-  if (!meta) meta = (await (await fetch("/data/stations.json")).json()).stations;
+  if (!meta) meta = (await (await fetch(asset("data/stations.json"))).json()).stations;
   return meta;
 }
 
@@ -54,8 +54,7 @@ export function paintHealth(viewer) {
 }
 
 export async function refreshLive() {
-  const r = await api("/api/stations");
-  live = new Map(r.live.map((l) => [l.id, l]));
+  live = new Map((await getLive()).map((l) => [l.id, l]));
   return live;
 }
 
@@ -63,7 +62,7 @@ export const liveFor = (id) => live.get(id);
 export const stationById = (id) => meta?.find((s) => s.id === id);
 
 export async function series(id, days = 3) {
-  return api(`/api/stations/${id}?days=${days}`);
+  return getSeries(id, days);
 }
 
 /** Great-circle distance in km. */

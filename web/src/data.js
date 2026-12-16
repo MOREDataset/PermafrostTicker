@@ -1,0 +1,70 @@
+// Where the site gets its data. Two builds share the same code:
+//  * Cloudflare (default): a Worker answers /api/... live, with Auth0 sign-in.
+//  * GitHub Pages (VITE_STATIC=1): no server. GitHub Actions saves station data and satellite
+//    orbits as files next to the site every hour; ASF and SoilGrids are called from the browser.
+import { api } from "./auth.js";
+import { asfUrl, asfScenes, soilUrl, soilLayers, health } from "../../worker/data.js";
+
+export const STATIC = import.meta.env.VITE_STATIC === "1";
+export const BASE = import.meta.env.BASE_URL; // "/" or "/PermafrostTicker/"
+export const asset = (path) => `${BASE}${path.replace(/^\//, "")}`;
+
+async function getJson(url) {
+  const r = await fetch(url);
+  if (!r.ok) {
+    const e = new Error(`HTTP ${r.status}`);
+    e.status = r.status;
+    throw e;
+  }
+  return r.json();
+}
+
+/** Satellite orbit elements as TLE text, and where they came from. */
+export async function getTle() {
+  const tries = STATIC
+    ? [[asset("data/live/tle.txt"), "CelesTrak (refreshed hourly)"]]
+    : [["/api/tle", "CelesTrak (live)"]];
+  for (const [url, label] of tries) {
+    try {
+      const r = await fetch(url);
+      if (r.ok && (STATIC || r.headers.get("x-tle-source") === "celestrak")) return { text: await r.text(), source: label };
+    } catch {
+      /* try the next */
+    }
+  }
+  const r = await fetch(asset("data/tle_fallback.txt"));
+  return { text: await r.text(), source: "bundled snapshot (16 Dec 2026)" };
+}
+
+/** Latest values for every station. */
+export async function getLive() {
+  if (!STATIC) return (await api("/api/stations")).live;
+  const j = await getJson(asset("data/live/stations.json"));
+  // the file was written up to an hour ago: recompute the age and health for now
+  return j.live.map((l) => {
+    if (!l.time) return l;
+    const age = Math.round((Date.now() - Date.parse(l.time)) / 60000);
+    const [h, reason] = health(age, l.batt_v);
+    return { ...l, age_min: age, health: h, health_reason: reason };
+  });
+}
+
+/** Quarter-hour series for one station over the last `days` days. */
+export async function getSeries(id, days = 3) {
+  if (!STATIC) return api(`/api/stations/${id}?days=${days}`);
+  const s = await getJson(asset(`data/live/${id}.json`));
+  const since = Date.now() - days * 86400_000;
+  return { ...s, rows: s.rows.filter((r) => Date.parse(r.t) >= since) };
+}
+
+/** Latest radar acquisitions over a point (ASF). */
+export async function getAsf(kind, lat, lon) {
+  if (!STATIC) return api(`/api/asf?kind=${kind}&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
+  return { kind, lat, lon, scenes: asfScenes(await getJson(asfUrl(kind, lat, lon))) };
+}
+
+/** SoilGrids profile at a point. */
+export async function getSoil(lat, lon) {
+  if (!STATIC) return api(`/api/soil?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
+  return { lat, lon, layers: soilLayers(await getJson(soilUrl(lat, lon))) };
+}

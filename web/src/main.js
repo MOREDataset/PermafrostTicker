@@ -7,11 +7,12 @@ import { initAuth, login, logout, signedIn, isPreview, currentUser } from "./aut
 import { loadStationList, addStationPins, refreshLive, paintHealth } from "./stations.js";
 import { initColumn, setSatellites, openColumn, closeColumn, esc } from "./column.js";
 import { aboutHtml } from "./about.js";
+import { STATIC } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
 
 const viewer = createGlobe("globe");
-window.__geotitan = { viewer }; // handy for debugging in the browser console
+window.__geotitan = { viewer, openColumn }; // handy for debugging in the browser console
 const spin = idleSpin(viewer);
 initColumn(viewer, []);
 
@@ -20,7 +21,9 @@ const auth = await initAuth();
 renderUser();
 if (auth.preview) {
   const b = $("banner");
-  b.textContent = "Preview mode: sign-in is not set up yet. Public layers and station data are open; the internal active-layer map stays locked.";
+  b.textContent = STATIC
+    ? "Preview on GitHub Pages: no sign-in yet. Station data and satellite orbits refresh every hour."
+    : "Preview mode: sign-in is not set up yet. All layers and station data are open.";
   b.hidden = false;
 }
 
