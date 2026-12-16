@@ -1,0 +1,22 @@
+# Refreshes the GEOTITAN site on GitHub Pages every hour (station data and satellite orbits).
+# GitHub runs scheduled workflows only from the default branch (main), while the site is built
+# by pages.yml on the geotitan-globe branch. This small job on main starts that build each hour.
+# Delete this file once geotitan-globe is merged into main: pages.yml then runs hourly by itself.
+name: Hourly GEOTITAN refresh
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the Pages build on geotitan-globe
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/pages.yml/dispatches" -f ref=geotitan-globe
+        env:
+          GH_TOKEN: ${{ github.token }}
