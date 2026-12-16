@@ -11,8 +11,6 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  // The internal active-layer raster is bundled into the Worker, never published as a file.
-  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": true }],
   // Auth0 settings. These are public values (no secret): fill them in after creating the
   // Auth0 application (see DEPLOY.md). While any is empty the site runs in preview mode.
   "vars": {

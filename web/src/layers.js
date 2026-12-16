@@ -1,19 +1,16 @@
 // Map layers for each stratum of the data column. One layer per stratum is shown at a time.
-// Every layer is a public product with no key, except the internal active-layer raster,
-// which the Worker only serves to signed-in users.
+// Every layer is a public product with no key.
 import {
   ImageryLayer,
   WebMapTileServiceImageryProvider,
   WebMapServiceImageryProvider,
-  SingleTileImageryProvider,
-  WebMercatorTilingScheme,
+    WebMercatorTilingScheme,
   GeoJsonDataSource,
-  Rectangle,
   Credit,
   Color,
   ColorMaterialProperty,
 } from "cesium";
-import { api } from "./auth.js";
+import { asset } from "./data.js";
 
 const GIBS = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best";
 const JORGENSON =
@@ -137,7 +134,7 @@ export const LAYERS = {
       meta: "Share of ground underlain by permafrost. Alaska only, 1:250,000.",
       source: JORGENSON,
       legend: classLegend(PF_EXTENT),
-      add: (v) => geojsonLayer(v, "/layers/jorgenson_permafrost_extent.geojson", "pf_extent", (c) => PF_EXTENT[c] || "#ccc"),
+      add: (v) => geojsonLayer(v, asset("layers/jorgenson_permafrost_extent.geojson"), "pf_extent", (c) => PF_EXTENT[c] || "#ccc"),
     },
     {
       id: "ground_ice",
@@ -145,7 +142,7 @@ export const LAYERS = {
       meta: "Excess ice in the upper permafrost; high-ice ground settles when it thaws. Alaska only.",
       source: JORGENSON,
       legend: classLegend(GROUND_ICE),
-      add: (v) => geojsonLayer(v, "/layers/jorgenson_ground_ice.geojson", "ICECLOWASS", (c) => GROUND_ICE[c] || "#ccc"),
+      add: (v) => geojsonLayer(v, asset("layers/jorgenson_ground_ice.geojson"), "ICECLOWASS", (c) => GROUND_ICE[c] || "#ccc"),
     },
     {
       id: "ipa",
@@ -154,7 +151,7 @@ export const LAYERS = {
       source: "Brown et al. (2002), Circum-Arctic Map of Permafrost and Ground-Ice Conditions v2, NSIDC GGD318",
       link: "https://nsidc.org/data/ggd318",
       legend: classLegend(IPA_EXTENT),
-      add: (v) => geojsonLayer(v, "/layers/brown_ipa_permafrost_ground_ice.geojson", "ipa_class", ipaColour),
+      add: (v) => geojsonLayer(v, asset("layers/brown_ipa_permafrost_ground_ice.geojson"), "ipa_class", ipaColour),
     },
     {
       id: "clay",
@@ -173,31 +170,6 @@ export const LAYERS = {
       link: "https://www.isric.org/explore/soilgrids",
       legend: { ramp: "linear-gradient(90deg,#fff7bc,#fec44f,#d95f0e,#662506)", ends: ["low", "high"] },
       add: (v) => imagery(v, wms("https://maps.isric.org/mapserv?map=/map/soc.map", "soc_0-5cm_mean", "ISRIC SoilGrids"), 0.75),
-    },
-    {
-      id: "alt",
-      name: "Modelled active-layer thickness",
-      meta: "Internal HighwayStability model, 1 km, Dalton Highway corridor. Signed-in users only.",
-      source: "HighwayStability project, baseline v3 (internal, not peer-reviewed)",
-      private: true,
-      add: async (v) => {
-        const [info, blob] = await Promise.all([api("/api/private/alt.json"), api("/api/private/alt", { as: "blob" })]);
-        const [[s, w], [n, e]] = info.bounds;
-        const url = URL.createObjectURL(blob);
-        const provider = await SingleTileImageryProvider.fromUrl(url, {
-          rectangle: Rectangle.fromDegrees(w, s, e, n),
-          credit: new Credit("Internal model (HighwayStability)"),
-        });
-        const h = imagery(v, provider, 0.8);
-        return { remove: () => (h.remove(), URL.revokeObjectURL(url)) };
-      },
-      legendFrom: async () => {
-        const info = await api("/api/private/alt.json");
-        return {
-          ramp: "linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)",
-          ends: [`${info.vmin.toFixed(0)} cm`, `${info.vmax.toFixed(0)} cm`],
-        };
-      },
     },
   ],
 };

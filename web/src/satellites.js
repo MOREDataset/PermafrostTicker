@@ -17,6 +17,7 @@ import {
   ClockRange,
 } from "cesium";
 import { SATELLITES } from "./satellite-catalog.js";
+import { getTle } from "./data.js";
 
 const STEP_S = 60;
 const HALF_WINDOW_S = 6 * 3600;
@@ -58,17 +59,7 @@ function sample(prop, satrec, centre) {
 }
 
 export async function loadSatellites(viewer, onStatus = () => {}) {
-  let text;
-  let source = "CelesTrak (live)";
-  try {
-    const r = await fetch("/api/tle");
-    if (!r.ok) throw new Error();
-    text = await r.text();
-    if (r.headers.get("x-tle-source") !== "celestrak") source = "bundled snapshot (16 Dec 2026)";
-  } catch {
-    text = await (await fetch("/data/tle_fallback.txt")).text();
-    source = "bundled snapshot (16 Dec 2026)";
-  }
+  const { text, source } = await getTle();
   const recs = parseTle(text);
 
   const clock = viewer.clock;

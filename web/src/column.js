@@ -2,7 +2,8 @@
 // live readouts. Layer choices stay on when another point is opened.
 import { Cartesian3, Color, PolylineGlowMaterialProperty, GeoJsonDataSource, Math as CesiumMath } from "cesium";
 import { LAYERS } from "./layers.js";
-import { api, signedIn, isPreview } from "./auth.js";
+import { signedIn, isPreview } from "./auth.js";
+import { getAsf, getSoil, STATIC } from "./data.js";
 import { liveFor, stationById, series, nearestStation, DEPTH_COLOURS } from "./stations.js";
 import { nextPasses } from "./satellites.js";
 import { lineChart } from "./chart.js";
@@ -100,7 +101,7 @@ export async function openColumn({ lat, lon, stationId = null }) {
   current = { lat, lon, stationId };
   drawMarker(lat, lon);
   clearFootprint();
-  flyTo(lat, lon);
+  flyTo(lat, lon, st ? 450_000 : 1_400_000);
 
   const where = document.getElementById("col-where");
   where.innerHTML = st
@@ -232,7 +233,7 @@ async function sceneList(el, kind, lat, lon) {
   el.innerHTML = "Loading…";
   el.className = "scene-list muted";
   try {
-    const r = await api(`/api/asf?kind=${kind}&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
+    const r = await getAsf(kind, lat, lon);
     if (!stillCurrent(lat, lon)) return;
     el.className = "scene-list";
     if (!r.scenes.length) {
@@ -387,7 +388,7 @@ async function subsurfaceReadouts(lat, lon, st) {
     })
     .catch(() => (tbox.innerHTML = `<h4>Soil temperature now (model)</h4><div class="muted">Model data unavailable.</div>`));
   try {
-    const r = await api(`/api/soil?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
+    const r = await getSoil(lat, lon);
     if (!stillCurrent(lat, lon)) return;
     const by = Object.fromEntries(r.layers.map((L) => [L.name, L]));
     const depths = (by.clay || r.layers[0])?.depths || [];
