@@ -1,0 +1,17 @@
+# Scratch: one-off station position check. This branch is deleted after use.
+name: Position probe (scratch)
+on:
+  push:
+    branches: ["claude/probe-positions-*"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/probe-positions.mjs
