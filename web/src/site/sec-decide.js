@@ -5,7 +5,7 @@ import { getRecord } from "../data.js";
 import { dailyMinVolts } from "../../../worker/decide.js";
 import { DEPTH_COLOURS } from "../lib/palette.js";
 import { timeChart, attachHover } from "../lib/svgchart.js";
-import { getDecisions, PRIORITY, batteryText, accessText, accessLevel, soilOutlookText, headlineSoil, groundNowText, curtainHeld, dayMonth, chance } from "../lib/decisions.js";
+import { getDecisions, PRIORITY, batteryText, accessText, accessLevel, soilOutlookText, headlineSoil, groundNowText, curtainHeld, dayMonth, chance, silentAge } from "../lib/decisions.js";
 import { esc, fmt, block, addSource, report } from "./util.js";
 import { brief, briefSkip } from "./brief.js";
 
@@ -31,8 +31,8 @@ export async function decisionSection(root, ctx) {
     });
     return;
   }
-  const prioBox = block(root, "Maintenance priority and power", ["calc"]);
-  const accessBox = block(root, "Winter ground access (tundra-travel criteria)", ["obs", "model", "calc"]);
+  const prioBox = block(root, "Maintenance priority and power", ["calc"], { id: "power" });
+  const accessBox = block(root, "Winter ground access (tundra-travel criteria)", ["obs", "model", "calc"], { id: "access" });
   const outBox = block(root, "Ground temperature outlook, next 14 days", ["obs", "model", "calc"], { wide: true, id: "outlook" });
   const checkBox = block(root, "Automated sensor checks", ["calc"]);
   const cardBox = block(root, "How these tools work, and how well", [], { id: "model-card", fold: true });
@@ -53,11 +53,11 @@ export async function decisionSection(root, ctx) {
   const p = PRIORITY[d.priority.level];
   const live = ctx.live;
   prioBox.innerHTML = `<div class="prio prio-${p.cls}"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${p.label}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>
-    <p>${esc(batteryText(d.battery, live?.batt_v ?? null, live?.age_min ?? null, st.id))}</p>
+    <p>${esc(batteryText(d.battery, live?.batt_v ?? null, silentAge(live), st.id))}</p>
     <div class="chart-slot"></div>
     <div class="note">Robust (Theil–Sen) trend of each day's lowest voltage over the last 14 days, with an approximate 90% range for the dates.
     Thresholds: 12.2 V (low-battery flag) and 11.0 V (DBSF10 went silent at 11.05 V on 15 Dec 2026). Cold lowers a lead-acid battery's voltage too, so read this as a trend, not a state of charge.</div>`;
-  brief("priority", { level: p.cls, text: `${d.priority.reasons.length ? `${p.label}: ${d.priority.reasons.join("; ")}.` : "Nothing needs a visit now."} ${batteryText(d.battery, live?.batt_v ?? null, live?.age_min ?? null, st.id)}`, href: "#decide" });
+  brief("priority", { level: p.cls, text: `${d.priority.reasons.length ? `${p.label}: ${d.priority.reasons.join("; ")}.` : "Nothing needs a visit now."} ${batteryText(d.battery, live?.batt_v ?? null, silentAge(live), st.id)}`, href: "#decide" });
   getRecord(st)
     .then((rec) => {
       const days = dailyMinVolts(rec.battery).slice(-30);

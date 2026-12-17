@@ -45,12 +45,16 @@ export async function getLive() {
   if (!STATIC) return (await api("/api/stations")).live;
   const j = await getJson(asset("data/live/stations.json"));
   snapshot = j.written || null;
-  // the file was written up to an hour ago: recompute the age and health for now
+  // The files were copied at `written` (about hourly, sometimes later). The age of each record is counted
+  // up to now for display, but its health from the copy time: a late copy is not a silent station.
+  const copied = Date.parse(j.written) || Date.now();
   return j.live.map((l) => {
     if (!l.time) return l;
-    const age = Math.round((Date.now() - Date.parse(l.time)) / 60000);
-    const [h, reason] = health(age, l.batt_v);
-    return { ...l, age_min: age, health: h, health_reason: reason };
+    const t = Date.parse(l.time);
+    const age = Math.round((Date.now() - t) / 60000);
+    const lag = Math.max(0, Math.round((copied - t) / 60000));
+    const [h, reason] = health(lag, l.batt_v);
+    return { ...l, age_min: age, lag_min: lag, health: h, health_reason: reason };
   });
 }
 

@@ -166,11 +166,11 @@ export async function stationSection(root, ctx) {
   if (rec.battery?.t?.length) {
     const B = rec.battery;
     const lowV = 12.2;
-    const warnV = 12.4;
+    const cutV = 11.0;
     let html = timeChart({
       title: `${st.id} battery voltage, hourly`,
       series: [{ name: `Battery (${B.column})`, colour: "#9fdc6a", x: B.t, y: B.volts }],
-      refLines: [{ y: warnV, label: `${warnV} V getting low`, colour: "#f0a53a" }, { y: lowV, label: `${lowV} V low`, colour: "#e5534b" }],
+      refLines: [{ y: lowV, label: `${lowV} V low`, colour: "#f0a53a" }, { y: cutV, label: `${cutV.toFixed(1)} V cutoff`, colour: "#e5534b" }],
       yUnit: "V", tzOffsetH: AKST, tzLabel: "AKST", height: 200, digits: 2,
     });
     if (B.amps) {
@@ -189,7 +189,7 @@ export async function stationSection(root, ctx) {
         yUnit: "Ah/day", height: 170, dateOnly: true, digits: 1,
       });
     }
-    battBox.innerHTML = html + `<div class="note">Hourly diagnostics table (HrlyDiag). Below ${lowV} V the station is flagged red, below ${warnV} V orange. ${B.amps ? "Net charge below zero on most days means the battery is draining." : ""}</div>`;
+    battBox.innerHTML = html + `<div class="note">Hourly diagnostics table (HrlyDiag). Below ${lowV} V the battery is flagged low (orange); within 0.3 V of the ${cutV.toFixed(1)} V cutoff, where DBSF10 went silent, red. ${B.amps ? "Net charge below zero on most days means the battery is draining." : ""}</div>`;
   } else battBox.innerHTML = `<div class="muted">No battery history in the record.</div>`;
   attachHover(root);
 
@@ -243,5 +243,5 @@ function metadata(box, st) {
     <dt>Notes</dt><dd>${esc(st.note || "–")}</dd>
   </dl>
   <div class="downloads"></div>
-  <div class="note">Health rule on the globe: red when no record for 2 hours or the battery is below 12.2 V, orange below 12.4 V.</div>`;
+  <div class="note">Health rule on the globe and in the visit priority: late when the last record was over 3 hours old when the files were copied, silent over 6 hours; battery low below 12.2 V and close to the cutoff within 0.3 V of 11.0 V.</div>`;
 }

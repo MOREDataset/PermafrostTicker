@@ -774,7 +774,9 @@ export function maintenancePriority(live, battery, checks) {
   const silent = live?.time && live.age_min > 24 * 60;
   if (!live?.time) raise("critical", "no data received");
   else if (silent) raise("critical", `silent for ${(live.age_min / 1440).toFixed(1)} days`);
-  else if (live.age_min > 120) raise("high", `no new record for ${(live.age_min / 60).toFixed(1)} h`);
+  // files arrive about hourly: late after 3 h, a visit-worthy gap after 6 h (the same rule as health in data.js)
+  else if (live.age_min > 360) raise("high", `no new record for ${(live.age_min / 60).toFixed(1)} h`);
+  else if (live.age_min > 180) raise("medium", `no new record for ${(live.age_min / 60).toFixed(1)} h`);
   const cut = battery?.to_cutoff;
   // a silent station's battery trend is an extrapolation past its last reading: leave it out
   if (silent || !live?.time) {

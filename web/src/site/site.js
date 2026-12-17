@@ -6,7 +6,7 @@ import { initAuth, signedIn, login } from "../auth.js";
 import { asset, STATIC, getLive } from "../data.js";
 import { formatDD, formatSigned, formatDMS, toUTM, formatUTM, toMGRS, distanceKm, bearing, compass } from "../lib/coords.js";
 import { sunDay, polarPeriods } from "../lib/sun.js";
-import { esc, fmt, fmtInt, $, getJSON, addSource, report, onSources, copy, download, inOffset, dmy } from "./util.js";
+import { esc, fmt, fmtInt, $, getJSON, addSource, report, onSources, copy, download, inOffset, dmy, dayTime } from "./util.js";
 import { inAlaskaBox } from "./geo.js";
 import { stationSection } from "./sec-station.js";
 import { climateSection } from "./sec-climate.js";
@@ -15,14 +15,15 @@ import { orbitalSection } from "./sec-orbital.js";
 import { forecastSection } from "./sec-forecast.js";
 import { decisionSection } from "./sec-decide.js";
 import { learnSection } from "./sec-learn.js";
-import { getPhotos, photoDate } from "../lib/learning.js";
+import { getPhotos, photoDate, getLearning } from "../lib/learning.js";
+import { nextSteps, nextStepsHtml } from "../lib/next-steps.js";
 import { getDecisions, PRIORITY } from "../lib/decisions.js";
 import { vitals } from "../lib/vitals-view.js";
 import { getSeries, getRecord } from "../data.js";
 import { aerialHtml, fitZoom, ESRI_CREDIT } from "../lib/aerial.js";
 import { STRATA_STYLE } from "../lib/strata.js";
 import { sourcesHtml, citation } from "./sources.js";
-import { briefInit, brief, briefItems } from "./brief.js";
+import { briefInit, brief, briefItems, briefCovered } from "./brief.js";
 import { initTheme } from "../lib/theme.js";
 import { ATTRIBUTION, footerHtml } from "../config.js";
 
@@ -79,7 +80,8 @@ function render() {
   const coordRow = (label, value, copyText = value) =>
     `<dt>${label}</dt><dd><span class="mono">${esc(value)}</span>${copyText ? ` <button class="copy" data-copy="${esc(copyText)}" title="Copy">⧉</button>` : ""}</dd>`;
 
-  const kick = (k, what) => `<div class="sec-kicker c-${k}"><span class="dot" aria-hidden="true"></span>${esc(STRATA_STYLE[k].label)}${what ? ` · ${esc(what)}` : ""}</div>`;
+  // phrasing content only: these sit inside each section's <summary>
+  const kick = (k, what) => `<span class="sec-kicker c-${k}"><span class="dot" aria-hidden="true"></span>${esc(STRATA_STYLE[k].label)}${what ? ` · ${esc(what)}` : ""}</span>`;
   const chip = (k, href, label) => `<a href="${href}" class="tc c-${k}"><span class="dot" aria-hidden="true"></span>${label}</a>`;
   main.innerHTML = `
   <section class="card hero" aria-labelledby="rp-title">
@@ -122,29 +124,31 @@ function render() {
   </section>` : ""}
   <section class="card brief" id="brief" aria-labelledby="brief-h">
     <h2 id="brief-h">Bottom line</h2>
-    <p class="lead">What needs attention first, each linked to its evidence. Background notes are folded below.</p>
+    <p class="lead">${st ? "What else needs attention, beyond the station's status and next steps above" : "What needs attention first"}, each linked to its evidence. Background notes are folded below.</p>
     <div id="brief-body"></div>
   </section>
   <nav class="toc" aria-label="Report sections">
     <a href="#brief" class="tc">Bottom line</a>${chip("decide", "#decide", "Decisions")}${chip("learn", "#learn", "Learning")}${chip("surface", "#station", st ? "Station" : "Nearest station")}${chip("surface", "#forecast", "Field forecast")}${chip("subsurface", "#ground", "Ground")}${chip("climate", "#climate", "Climate &amp; design")}${chip("orbital", "#orbital", "Satellites")}<a href="#sources" class="tc">Sources</a>
   </nav>
-  <details class="card sec decide" id="decide" ${st ? "open" : ""}><summary>${kick("decide", "for planning")}<h2 id="h-decide"><span class="glyph" aria-hidden="true">🧭</span> Decision support</h2>${st ? `<p class="lead why">Which station needs a visit, where the ground temperature is heading, and when the soil meets the winter-access criterion. Models trained on this station's record, with their past skill.</p>` : ""}</summary>
+  <details class="card sec decide" id="decide" ${st ? "open" : ""}><summary>${kick("decide", "for planning")}<h2 id="h-decide"><span class="glyph" aria-hidden="true">🧭</span> Decision support</h2>${st ? `<span class="lead why">Which station needs a visit, where the ground temperature is heading, and when the soil meets the winter-access criterion. Models trained on this station's record, with their past skill.</span>` : ""}</summary>
     <div class="sec-body"></div></details>
-  <details class="card sec learn" id="learn" ><summary>${kick("learn", "models that improve every hour")}<h2 id="h-learn"><span class="glyph" aria-hidden="true">🧠</span> Learning loop</h2><p class="lead why">The models score their own outlooks and ask an expert about the readings they are least sure of.</p></summary>
+  <details class="card sec learn" id="learn" ><summary>${kick("learn", "models that improve every hour")}<h2 id="h-learn"><span class="glyph" aria-hidden="true">🧠</span> Learning loop</h2><span class="lead why">The models score their own outlooks and ask an expert about the readings they are least sure of.</span></summary>
     <div class="sec-body"></div></details>
-  <details class="card sec surface" id="station" ${st ? "" : "open"}><summary>${kick("surface", "measured at the station")}<h2 id="h-station"><span class="glyph" aria-hidden="true">📡</span> ${st ? "Station record" : "Nearest station"}</h2>${st ? `<p class="lead why">Air and soil every 15 minutes since installation: record, ground profile, freezing season, power.</p>` : ""}</summary>
+  <details class="card sec surface" id="station" ${st ? "" : "open"}><summary>${kick("surface", "measured at the station")}<h2 id="h-station"><span class="glyph" aria-hidden="true">📡</span> ${st ? "Station record" : "Nearest station"}</h2>${st ? `<span class="lead why">Air and soil every 15 minutes since installation: record, ground profile, freezing season, power.</span>` : ""}</summary>
     <div class="sec-body"></div></details>
-  <details class="card sec surface" id="forecast" ${st ? "" : "open"}><summary>${kick("surface", "weather model")}<h2 id="h-forecast"><span class="glyph" aria-hidden="true">❄</span> Field forecast, next 7 days</h2><p class="lead why">Cold, wind chill, wind and snow for field work.</p></summary>
+  <details class="card sec surface" id="forecast" ${st ? "" : "open"}><summary>${kick("surface", "weather model")}<h2 id="h-forecast"><span class="glyph" aria-hidden="true">❄</span> Field forecast, next 7 days</h2><span class="lead why">Cold, wind chill, wind and snow for field work.</span></summary>
     <div class="sec-body"></div></details>
-  <details class="card sec subsurface" id="ground" ${st ? "" : "open"}><summary>${kick("subsurface", "maps and soil models")}<h2 id="h-ground"><span class="glyph" aria-hidden="true">⛏</span> Ground and permafrost</h2><p class="lead why">Mapped permafrost and ground ice, the modelled soil profile, and an adjustable thaw and frost depth estimate.</p></summary>
+  <details class="card sec subsurface" id="ground" ${st ? "" : "open"}><summary>${kick("subsurface", "maps and soil models")}<h2 id="h-ground"><span class="glyph" aria-hidden="true">⛏</span> Ground and permafrost</h2><span class="lead why">Mapped permafrost and ground ice, the modelled soil profile, and an adjustable thaw and frost depth estimate.</span></summary>
     <div class="sec-body"></div></details>
-  <details class="card sec climate" id="climate" ${st ? "" : "open"}><summary>${kick("climate", "ERA5 reanalysis since 1991")}<h2 id="h-climate"><span class="glyph" aria-hidden="true">🌡</span> Climate and design freezing and thawing indices</h2><p class="lead why">Freezing and thawing indices since 1991 and their trend: the design numbers for foundations and frost protection.</p></summary>
+  <details class="card sec climate" id="climate" ${st ? "" : "open"}><summary>${kick("climate", "ERA5 reanalysis since 1991")}<h2 id="h-climate"><span class="glyph" aria-hidden="true">🌡</span> Climate and design freezing and thawing indices</h2><span class="lead why">Freezing and thawing indices since 1991 and their trend: the design numbers for foundations and frost protection.</span></summary>
     <div class="sec-body"></div></details>
-  <details class="card sec orbital" id="orbital" ><summary>${kick("orbital", "and airborne")}<h2 id="h-orbital"><span class="glyph" aria-hidden="true">🛰</span> Satellites and airborne surveys</h2><p class="lead why">Satellite passes, radar scenes and surface temperature from space.</p></summary>
+  <details class="card sec orbital" id="orbital" ><summary>${kick("orbital", "and airborne")}<h2 id="h-orbital"><span class="glyph" aria-hidden="true">🛰</span> Satellites and airborne surveys</h2><span class="lead why">Satellite passes, radar scenes and surface temperature from space.</span></summary>
     <div class="sec-body"></div></details>
   <details class="card sec" id="sources"><summary><h2 id="h-sources">Methods, sources and citation</h2></summary><div class="sec-body"></div></details>`;
 
   briefInit($("brief-body"), st ? ["status", "priority", "ground", "mapped", "outlook", "access", "winter", "design", "field"] : ["status", "mapped", "winter", "design", "field"]);
+  // the hero already shows a station's status, priority and next steps (power, sensors, position, questions)
+  if (st) briefCovered(["status", "priority", "learn", "sensors", "position"]);
   if (st?.position?.status === "proposed")
     brief("position", { level: "watch", text: `The marker uses the field crew's camera GPS, ${distanceKm(st.lat, st.lon, st.position.listed.lat, st.position.listed.lon).toFixed(1)} km from the station list's position, until UND confirms one of them.`, href: "#position" });
   else if (st?.position?.status === "approximate") brief("position", { level: "info", text: "The position is approximate: the camera GPS of the old station at this site.", href: "#position" });
@@ -191,23 +195,26 @@ function render() {
 // ---------------------------------------------------------------- vital signs
 /** The station's state in one screen: priority, power, link, air, ground, the thermal stripes and what comes next. */
 async function vitalsCard(st) {
-  const [all, live, rows, rec] = await Promise.all([
+  const [all, live, rows, rec, learn] = await Promise.all([
     getDecisions(),
     getLive().catch(() => null),
     getSeries(st.id, 7).then((s) => s.rows).catch(() => null),
     getRecord(st).catch(() => null),
+    getLearning().catch(() => null),
   ]);
   const d = all?.stations?.[st.id] || null;
   const l = live?.find((x) => x.id === st.id) || null;
   const p = d ? PRIORITY[d.priority.level] : null;
+  // the status and what to do about it, each step linked to its evidence below
+  const steps = nextStepsHtml(nextSteps(st, d, l, learn?.stations?.[st.id] || null, { max: 5 }), { headingTag: "h2" });
   if (p)
-    $("hero-status").innerHTML = `<div class="prio prio-${p.cls}" role="status"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>`;
+    $("hero-status").innerHTML = `<div class="prio prio-${p.cls}" role="status"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>${steps}`;
   const v = vitals({ st, d, l, rows, battery: rec?.battery, mode: "report" });
-  if (l?.time) $("vitals-when").textContent = `latest record ${inOffset(l.time, -9, "AKST")}`;
+  if (l?.time) $("vitals-when").textContent = `latest record ${dayTime(l.time, -9, "AKST")}`;
   $("vitals-body").innerHTML = `<div class="vit-grid">
       <div class="vit-now">${v.now}${v.next ? `<h3 class="vit-h">Next two weeks</h3>${v.next}` : ""}</div>
       ${v.stripes ? `<figure class="vit-stripes"><h3 class="vit-h">Thermal stripes: air and soil, last 7 days, hourly</h3><div class="stripes-box">${v.stripes}</div>
-        <figcaption>${esc(v.summary)} ${esc(v.damping)} The pale band is the zero curtain, where soil water is freezing or thawing and the temperature holds near 0 °C.</figcaption></figure>` : ""}
+        <figcaption>${esc(v.damping)} The pale band is the zero curtain, where soil water is freezing or thawing and the temperature holds near 0 °C.</figcaption></figure>` : ""}
     </div>`;
   report.sections.vital_signs = { summary: v.summary || null, damping: v.damping || null, tracks: v.stripeData?.tracks.map((t) => ({ track: t.key, now_c: t.now, min_c: t.min, max_c: t.max, state: t.state, damping: t.damping ?? null })) || null };
 }
@@ -216,9 +223,10 @@ async function vitalsCard(st) {
 /** Open the folded section or block that holds a link target, then scroll to it. */
 function reveal(id) {
   const el = id && document.getElementById(id);
-  if (!el) return;
+  if (!el) return false;
   for (let e = el; e; e = e.parentElement?.closest("details")) if (e.tagName === "DETAILS") e.open = true;
   el.scrollIntoView({ block: "start" });
+  return true;
 }
 document.addEventListener("click", (e) => {
   const a = e.target.closest?.('a[href^="#"]');
@@ -230,7 +238,27 @@ document.addEventListener("click", (e) => {
   reveal(id);
 });
 window.addEventListener("hashchange", () => reveal(location.hash.slice(1)));
-if (location.hash) setTimeout(() => reveal(location.hash.slice(1)), 400);
+// A link from the globe (site.html?station=…#sensors) can name a block that a section adds only once its
+// data has loaded: wait for it, then scroll again once the charts above have taken their height.
+if (location.hash.length > 1) {
+  const id = decodeURIComponent(location.hash.slice(1));
+  let userScrolled = false;
+  const stop = () => (userScrolled = true);
+  ["wheel", "touchmove", "keydown"].forEach((ev) => window.addEventListener(ev, stop, { once: true, passive: true }));
+  const settle = () => setTimeout(() => !userScrolled && reveal(id), 1500);
+  if (reveal(id)) settle();
+  else {
+    const obs = new MutationObserver(() => {
+      if (document.getElementById(id)) {
+        obs.disconnect();
+        reveal(id);
+        settle();
+      }
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => obs.disconnect(), 20000);
+  }
+}
 // print everything: open every fold for the printout, then put them back
 let printFolds = [];
 window.addEventListener("beforeprint", () => {
