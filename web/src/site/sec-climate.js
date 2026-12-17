@@ -26,17 +26,19 @@ async function era5Daily(lat, lon, stationId) {
   const DAY = 86400000;
   const where = `${lat.toFixed(3)},${lon.toFixed(3)}`;
   const year = new Date().getUTCFullYear();
-  const histKey = `era5h:${where}:${year}`;
-  let hist = cacheGet(histKey, 120 * DAY);
-  if (!hist) {
-    hist = packClimate(await getJSON(historyUrl(lat, lon), { timeout: 60000 }));
-    cacheSet(histKey, hist);
-  }
+  // the small current-year request goes first: Open-Meteo admits a request while the minute's count
+  // is under 600 calls, and the 35-year history alone counts about 900
   const recKey = `era5r:${where}`;
   let rec = cacheGet(recKey, DAY / 2);
   if (!rec) {
     rec = await fetchRecent((url) => getJSON(url, { timeout: 30000 }), lat, lon);
     cacheSet(recKey, rec);
+  }
+  const histKey = `era5h:${where}:${year}`;
+  let hist = cacheGet(histKey, 120 * DAY);
+  if (!hist) {
+    hist = packClimate(await getJSON(historyUrl(lat, lon), { timeout: 60000 }));
+    cacheSet(histKey, hist);
   }
   return mergeClimate(hist, rec, lat, lon);
 }
@@ -63,7 +65,10 @@ export async function climateSection(root, ctx) {
   try {
     d = await era5Daily(lat, lon, ctx.st?.id);
   } catch (e) {
-    for (const b of [kpiBox, maatBox, fiBox, tiBox, curBox, normBox, dlBox]) b.innerHTML = failed("The ERA5 climate record", e);
+    const why = /timed out|limit/i.test(e.message)
+      ? `${e.message}. Open-Meteo's free service allows about ten new 35-year requests per internet connection per day; the six station reports do not use it. Try again later.`
+      : e.message;
+    for (const b of [kpiBox, maatBox, fiBox, tiBox, curBox, normBox, dlBox]) b.innerHTML = failed("The ERA5 climate record", why);
     return null;
   }
   addSource({

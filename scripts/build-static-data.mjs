@@ -79,44 +79,71 @@ async function getJSON(url) {
   if (!r.ok || j?.error) throw new Error(j?.reason || `HTTP ${r.status}`);
   return j;
 }
-// Stop early when Open-Meteo refuses (quota) or does not answer, and never spend more than
-// four minutes here: whatever is missing is tried again next hour.
-let limited = false;
+// Open-Meteo's free tier allows 600 calls a minute, 5,000 an hour and 10,000 a day, and one 35-year
+// history counts as about 900 calls. So: the cheap current-year and soil series first, then at most
+// one history per minute. Stop when Open-Meteo refuses for the hour or day or does not answer, and
+// never spend more than four minutes here; whatever is missing is tried again next hour.
 const deadline = Date.now() + 4 * 60_000;
-for (const st of stations) {
-  if (limited || Date.now() > deadline) {
-    console.warn(`${st.id}: ERA5 download skipped this run (${limited ? "Open-Meteo refused or did not answer" : "time budget used"})`);
-  }
-  const year = new Date().getUTCFullYear();
-  const histFile = new URL(`${st.id}_hist_${year}.json`, CACHE);
-  const recFile = new URL(`${st.id}_recent.json`, CACHE);
-  const soilFile = new URL(`${st.id}_soil.json`, CACHE);
-  if (!limited && Date.now() <= deadline) try {
-    if (!existsSync(histFile)) {
-      writeFileSync(histFile, JSON.stringify(packClimate(await getJSON(historyUrl(st.lat, st.lon)))));
-      console.log(`${st.id}: ERA5 history downloaded`);
+let stopped = null;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+async function attempt(label, fn) {
+  if (stopped || Date.now() > deadline) return false;
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      await fn();
+      return true;
+    } catch (e) {
+      console.warn(`${label}: ${e.message}`);
+      if (/minutely/i.test(e.message) && tries === 0 && Date.now() + 61_000 < deadline) {
+        await pause(61_000); // the per-minute cap: wait it out once
+        continue;
+      }
+      if (/limit|timeout|aborted/i.test(`${e.name} ${e.message}`)) stopped = e.message;
+      return false;
     }
-    if (!fresh(recFile, 6 * HOUR)) writeFileSync(recFile, JSON.stringify({ ...(await fetchRecent(getJSON, st.lat, st.lon)), fetched: new Date().toISOString() }));
-    if (!fresh(soilFile, 24 * HOUR)) {
+  }
+  return false;
+}
+const year = new Date().getUTCFullYear();
+const files = (st) => ({
+  hist: new URL(`${st.id}_hist_${year}.json`, CACHE),
+  rec: new URL(`${st.id}_recent.json`, CACHE),
+  soil: new URL(`${st.id}_soil.json`, CACHE),
+});
+for (const st of stations) {
+  const f = files(st);
+  if (!fresh(f.rec, 6 * HOUR))
+    await attempt(`${st.id}: ERA5 current year`, async () =>
+      writeFileSync(f.rec, JSON.stringify({ ...(await fetchRecent(getJSON, st.lat, st.lon)), fetched: new Date().toISOString() })),
+    );
+  if (!fresh(f.soil, 24 * HOUR))
+    await attempt(`${st.id}: ERA5-Land soil`, async () => {
       const url = soilUrl(st.lat, st.lon);
       const j = await getJSON(url);
-      writeFileSync(soilFile, JSON.stringify({ url, daily: j.daily, fetched: new Date().toISOString() }));
-    }
-  } catch (e) {
-    console.warn(`${st.id}: ERA5 download failed: ${e.message}`);
-    if (/minutely/i.test(e.message)) await new Promise((r) => setTimeout(r, 61_000)); // Open-Meteo's per-minute cap: wait it out once
-    else if (/limit|timeout|aborted/i.test(`${e.name} ${e.message}`)) limited = true;
-  }
+      writeFileSync(f.soil, JSON.stringify({ url, daily: j.daily, fetched: new Date().toISOString() }));
+    });
+}
+let histories = 0;
+for (const st of stations) {
+  const f = files(st);
+  if (existsSync(f.hist)) continue;
+  if (histories > 0) await pause(61_000); // one ~900-call history per minute
+  const ok = await attempt(`${st.id}: ERA5 history`, async () => writeFileSync(f.hist, JSON.stringify(packClimate(await getJSON(historyUrl(st.lat, st.lon))))));
+  if (ok) console.log(`${st.id}: ERA5 history downloaded`);
+  histories++;
+}
+if (stopped) console.warn(`ERA5: stopped early (${stopped}); the rest is tried next hour`);
+for (const st of stations) {
+  const f = files(st);
   try {
-    if (existsSync(histFile) && existsSync(recFile)) {
-      const hist = JSON.parse(readFileSync(histFile));
-      const rec = JSON.parse(readFileSync(recFile));
-      const { fetched, ...recent } = rec;
+    if (existsSync(f.hist) && existsSync(f.rec)) {
+      const hist = JSON.parse(readFileSync(f.hist));
+      const { fetched, ...recent } = JSON.parse(readFileSync(f.rec));
       const merged = { ...mergeClimate(hist, recent, st.lat, st.lon), fetched };
       writeFileSync(new URL(`${st.id}_era5.json`, out), JSON.stringify(merged));
       console.log(`${st.id}: ERA5 ${merged.time[0]} to ${merged.time.at(-1)} (${merged.time.length} days)`);
-    }
-    if (existsSync(soilFile)) writeFileSync(new URL(`${st.id}_era5soil.json`, out), readFileSync(soilFile));
+    } else console.warn(`${st.id}: no ERA5 file yet (the site report asks Open-Meteo from the browser)`);
+    if (existsSync(f.soil)) writeFileSync(new URL(`${st.id}_era5soil.json`, out), readFileSync(f.soil));
   } catch (e) {
     console.warn(`${st.id}: ERA5 files not written: ${e.message}`);
   }
