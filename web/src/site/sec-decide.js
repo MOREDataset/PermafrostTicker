@@ -5,7 +5,7 @@ import { getRecord } from "../data.js";
 import { dailyMinVolts } from "../../../worker/decide.js";
 import { DEPTH_COLOURS } from "../lib/palette.js";
 import { timeChart, attachHover } from "../lib/svgchart.js";
-import { getDecisions, PRIORITY, batteryText, accessText, accessLevel, soilOutlookText, headlineSoil, groundNowText, dayMonth } from "../lib/decisions.js";
+import { getDecisions, PRIORITY, batteryText, accessText, accessLevel, soilOutlookText, headlineSoil, groundNowText, curtainHeld, dayMonth } from "../lib/decisions.js";
 import { esc, fmt, block, addSource, report } from "./util.js";
 import { brief, briefSkip } from "./brief.js";
 
@@ -54,11 +54,11 @@ export async function decisionSection(root, ctx) {
   const p = PRIORITY[d.priority.level];
   const live = ctx.live;
   prioBox.innerHTML = `<div class="prio prio-${p.cls}"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${p.label}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>
-    <p>${esc(batteryText(d.battery, live?.batt_v ?? null, live?.age_min ?? null))}</p>
+    <p>${esc(batteryText(d.battery, live?.batt_v ?? null, live?.age_min ?? null, st.id))}</p>
     <div class="chart-slot"></div>
     <div class="note">Robust (Theil–Sen) trend of each day's lowest voltage over the last 14 days, with an approximate 90% range for the dates.
     Thresholds: 12.2 V (low-battery flag) and 11.0 V (DBSF10 went silent at 11.05 V on 15 Dec 2026). Cold lowers a lead-acid battery's voltage too, so read this as a trend, not a state of charge.</div>`;
-  brief("priority", { level: p.cls, text: `${d.priority.reasons.length ? `${p.label}: ${d.priority.reasons.join("; ")}.` : "Nothing needs a visit now."} ${batteryText(d.battery, live?.batt_v ?? null, live?.age_min ?? null)}`, href: "#decide" });
+  brief("priority", { level: p.cls, text: `${d.priority.reasons.length ? `${p.label}: ${d.priority.reasons.join("; ")}.` : "Nothing needs a visit now."} ${batteryText(d.battery, live?.batt_v ?? null, live?.age_min ?? null, st.id)}`, href: "#decide" });
   getRecord(st)
     .then((rec) => {
       const days = dailyMinVolts(rec.battery).slice(-30);
@@ -121,7 +121,8 @@ export async function decisionSection(root, ctx) {
         { name: "Observed (daily mean)", colour, x: obsDays.map(([dd]) => noonAkst(dd)), y: obsDays.map(([, v]) => v), width: 2 },
         { name: "Outlook (median)", colour: "#ffffff", x: [obsDays.length ? noonAkst(obsDays.at(-1)[0]) : fx[0], ...fx], y: [obsDays.length ? obsDays.at(-1)[1] : f.days[0].p50, ...f.days.map((r) => r.p50)], dash: "5 3", width: 1.6 },
       ],
-      bands: [{ name: "80% range", colour, x: fx, lo: f.days.map((r) => r.p10), hi: f.days.map((r) => r.p90), opacity: 0.3 }],
+      // inside the zero curtain a persistence range has no width worth drawing
+      bands: curtainHeld(s) ? [] : [{ name: "80% range", colour, x: fx, lo: f.days.map((r) => r.p10), hi: f.days.map((r) => r.p90), opacity: 0.3 }],
       refLines: ref,
       yUnit: "°C",
       width: 420,
@@ -134,10 +135,13 @@ export async function decisionSection(root, ctx) {
     const wk = f.days[Math.min(6, f.days.length - 1)];
     const end = f.days.at(-1);
     const hc = s.hindcast?.rows?.find((r) => r.lead_days === 7);
+    const held = curtainHeld(s);
     rows.push(`<tr><td>${s.depth_cm} cm</td><td class="nw">${fmt(f.last_obs_c, 1)} <span class="muted">${esc(dayMonth(f.from))}</span></td>
-      <td>${fmt(wk.p50, 1)} <span class="muted">(${fmt(wk.p10, 1)} to ${fmt(wk.p90, 1)})</span></td>
+      ${held
+        ? `<td colspan="3">Held within 0.5 °C of 0 °C for ${s.zero_curtain.days} days (zero curtain): no outlook range or chance, because recent changes cannot time its end</td>`
+        : `<td>${fmt(wk.p50, 1)} <span class="muted">(${fmt(wk.p10, 1)} to ${fmt(wk.p90, 1)})</span></td>
       <td>${fmt(end.p50, 1)} <span class="muted">(${fmt(end.p10, 1)} to ${fmt(end.p90, 1)})</span></td>
-      <td>${pct(end.p_le_0)}</td>
+      <td>${pct(end.p_le_0)}</td>`}
       <td>${f.method.startsWith("persistence") ? "Persistence" : `Learned (${esc(s.model.name)})`}</td>
       <td>${hc ? `${fmt(hc.mae_c, 2)} vs ${fmt(hc.persistence_mae_c, 2)}` : "–"}</td></tr>`);
   }
@@ -182,7 +186,7 @@ export async function decisionSection(root, ctx) {
 
   // ---- ground now (from the latest values)
   if (live?.soil_c) {
-    const g = groundNowText(st, live.soil_c);
+    const g = groundNowText(st, live.soil_c, live.age_min ?? null);
     if (g) brief("ground", { level: "info", text: g, href: "#station" });
   }
 }

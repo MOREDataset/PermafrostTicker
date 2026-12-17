@@ -358,6 +358,21 @@ function lastSoil(series, depth) {
   for (let t = S.length - 1; t >= 0; t--) if (finite(S[t])) return t;
   return -1;
 }
+
+/**
+ * The zero curtain at the end of the record: the latest run of daily means within ±0.5 °C of 0 °C,
+ * at least 3 days long (the same rule as the site's zero-curtain spells). The soil is held there
+ * while its water freezes or thaws, so recent day-to-day changes say nothing about when it ends.
+ */
+export function curtainAtEnd(series, depth, { tol = 0.5, minDays = 3 } = {}) {
+  const S = series?.soil?.[depth];
+  if (!S) return null;
+  const T = lastSoil(series, depth);
+  if (T < 0) return null;
+  let n = 0;
+  for (let t = T; t >= 0 && finite(S[t]) && Math.abs(S[t]) <= tol; t--) n++;
+  return n >= minDays ? { days: n, since: series.dates[T - n + 1], to: series.dates[T], tol_c: tol } : null;
+}
 function summarise(paths, dates, thresholds) {
   return dates.map((date, i) => {
     const v = paths.map((p) => p[i]).sort((a, b) => a - b);
@@ -498,7 +513,7 @@ export function biasCorrect(ens, series) {
  * below −5 °C (23 °F), and an average of 23 cm (9 in) of snow in the foothills, 15 cm (6 in) on the
  * coastal plain. DNR decides openings from its own stations; this is guidance only.
  */
-export function accessIndicator(st, series, fc30, snowCm) {
+export function accessIndicator(st, series, fc30, snowCm, zc30 = null) {
   const area = /coast/i.test(st.region || "") ? "coastal" : "foothills";
   const snowNeed = ACCESS.snow_cm[area];
   const out = { criteria: { soil_c: ACCESS.soil_c, depth_cm: ACCESS.depth_cm, snow_cm: snowNeed, area }, applies: /northern foothills|north slope|coast/i.test(st.region || "") };
@@ -510,7 +525,10 @@ export function accessIndicator(st, series, fc30, snowCm) {
     break;
   }
   const soil = { available: !!last, latest_c: last?.c ?? null, date: last?.date ?? null, met: last ? last.c <= ACCESS.soil_c : null };
-  if (fc30?.days?.length && last && !soil.met) {
+  if (zc30) soil.zero_curtain_days = zc30.days;
+  // A persistence outlook inside the zero curtain has no spread to speak of: it cannot time the
+  // curtain's end, so it gives no chance of reaching the criterion.
+  if (fc30?.days?.length && last && !soil.met && !(zc30 && fc30.method?.startsWith("persistence"))) {
     const k = `p_reach_le_${ACCESS.soil_c}`;
     const end = fc30.days.at(-1);
     soil.p_by_end = end[k];
@@ -804,6 +822,7 @@ export function stationDecisions({ st, record, live = null, ensJ = null, snowJ =
     const fc = learned || persistenceForecast(series, depth);
     soil.push({
       depth_cm: depth,
+      zero_curtain: curtainAtEnd(series, depth),
       model: m.ok
         ? {
             ok: true,
@@ -827,8 +846,8 @@ export function stationDecisions({ st, record, live = null, ensJ = null, snowJ =
     });
   }
   const snowCm = snowJ?.snow_depth_m == null ? null : snowJ.snow_depth_m * 100;
-  const fc30 = soil.find((x) => x.depth_cm === ACCESS.depth_cm)?.forecast;
-  const access = accessIndicator(st, series, fc30, snowCm);
+  const s30 = soil.find((x) => x.depth_cm === ACCESS.depth_cm);
+  const access = accessIndicator(st, series, s30?.forecast, snowCm, s30?.zero_curtain);
   const todayYmd = new Date(now - 9 * 3600000).toISOString().slice(0, 10);
   const battery = batteryOutlook(record.battery, { now, sun: sunContext(st.lat, st.lon, todayYmd) });
   const checks = sensorChecks(record, st, { now, models });
