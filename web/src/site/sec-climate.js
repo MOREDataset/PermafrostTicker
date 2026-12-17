@@ -115,9 +115,10 @@ export async function climateSection(root, ctx) {
       trend: tr ? { a: tr.a, b: tr.b, x: done.map((y) => y.year) } : null,
       yUnit: "°C",
       zeroBased: false,
+      base: normal ?? undefined,
       height: 230,
     }) +
-    `<div class="note">Red: warmer than the 1991–2020 mean; blue: colder. Yellow line: least-squares trend${tr ? ` (${signed(tr.perDecade, 2)} ± ${tr.se2PerDecade.toFixed(2)} °C per decade, R² ${tr.r2.toFixed(2)}; serial correlation not accounted for)` : ""}.</div>`;
+    `<div class="note">Bars start at the 1991–2020 mean: red years were warmer, blue colder. Yellow line: least-squares trend${tr ? ` (${signed(tr.perDecade, 2)} ± ${tr.se2PerDecade.toFixed(2)} °C per decade, R² ${tr.r2.toFixed(2)}; serial correlation not accounted for)` : ""}.</div>`;
 
   // ---- freezing and thawing indices
   const wDone = c.winters.filter((w) => w.complete);
