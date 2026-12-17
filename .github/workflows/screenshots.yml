@@ -1,0 +1,52 @@
+# Screenshots of the live site for slides and reports (real data, real imagery).
+# Run it from the Actions tab ("Run workflow"); the pictures land on the site-screenshots branch, in shots/.
+name: Site screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [geotitan-globe]
+    paths: [".github/workflows/screenshots.yml", "scripts/screenshots.mjs"]
+
+permissions:
+  contents: write # push the site-screenshots branch
+  actions: read # see whether a Pages deploy is still running
+
+concurrency:
+  group: site-screenshots
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Wait for any Pages deploy still running, so the pictures show the newest site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 40); do
+            n=$(gh api "repos/${{ github.repository }}/actions/workflows/pages.yml/runs?branch=geotitan-globe&per_page=5" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            if [ "$n" = "0" ]; then break; fi
+            echo "A Pages deploy is still running; waiting."; sleep 15
+          done
+      - name: Take the screenshots
+        run: node scripts/screenshots.mjs "$RUNNER_TEMP/shots"
+      - name: Publish them on the site-screenshots branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan site-screenshots
+          git rm -rf -q --cached .
+          rm -rf shots && cp -r "$RUNNER_TEMP/shots" shots
+          git add shots
+          git commit -q -m "Site screenshots, $(date -u +'%d %b %Y %H:%M UTC')"
+          git push -f origin site-screenshots
