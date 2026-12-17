@@ -266,6 +266,8 @@ for (const st of stations) {
     archive = L.archiveForecasts(archive, st.id, out.soil, written);
     console.log(D.summaryLine(st.id, out));
     console.log(`${st.id} learning: ${eventsBy[st.id].length} events, ${masks.length} answered faults masked, ${ver.all.n_scored} outlook days scored` + `${ver.depths.some((d) => d.calibration.applied) ? `, ranges recalibrated (${ver.depths.map((d) => `${d.depth_cm} cm ×${d.calibration.scale}`).join(", ")})` : ""}`);
+    const behaviour = L.sensorBehaviour(L.airCoupling(record));
+    console.log(`${st.id} sensors vs air: ` + behaviour.map((b) => `${b.depth_cm} cm coupling ${b.coupling} swing ${b.swing} noise ${b.noise_c} °C${b.notes.length ? ` [${b.surface_like ? "surface-like" : ""}${b.notes.some((n) => n.includes("swapped")) ? " swapped?" : ""}]` : ""}`).join("; "));
   } catch (e) {
     console.warn(`${st.id}: decision tools failed: ${e.stack || e.message}`);
   }

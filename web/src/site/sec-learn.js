@@ -28,12 +28,13 @@ export async function learnSection(root, ctx) {
   const askBox = block(root, "Questions for an expert", ["obs", "calc"], { wide: true, id: "questions" });
   const verBox = block(root, "How past outlooks verified", ["obs", "model", "calc"], { id: "verify" });
   const evBox = block(root, "Unusual readings and the fault model", ["obs", "calc"], { id: "faults" });
+  const senBox = block(root, "How each sensor follows the air", ["obs", "calc"], { wide: true, id: "sensors" });
   const howBox = block(root, "How the models learn", [], { wide: true, id: "learn-how" });
 
   const L = await getLearning();
   const S = L?.stations?.[st.id];
   if (!S) {
-    for (const b of [askBox, verBox, evBox]) b.innerHTML = `<div class="muted">The learning step has not run for this station yet; it runs with the hourly update.</div>`;
+    for (const b of [askBox, verBox, evBox, senBox]) b.innerHTML = `<div class="muted">The learning step has not run for this station yet; it runs with the hourly update.</div>`;
     howBox.innerHTML = "";
     return;
   }
@@ -101,6 +102,34 @@ export async function learnSection(root, ctx) {
         })
         .join("")}</tbody></table></div>` : ""}
     <p class="note">The fault model is shared by all six stations: ${L.model.answers_used ? `${L.model.answers_used} expert answer${L.model.answers_used > 1 ? "s" : ""} so far${acc?.n >= 3 ? `; on those, the expert rules alone were right ${Math.round(acc.rules * 100)}% of the time and the updated model ${Math.round(acc.learned * 100)}% (each answer predicted without itself)` : ""}.` : "no expert answers yet, so it still runs on the expert rules it started from."}</p>`;
+
+  // ---------------------------------------------------------------- sensor behaviour (learned air coupling)
+  const B = (S.behaviour || []).filter((b) => b.coupling != null);
+  if (!B.length) senBox.innerHTML = `<div class="muted">Not enough hours yet to learn how the sensors follow the air.</div>`;
+  else {
+    const pct = (v) => `${Math.round(100 * Math.max(0, v))}%`;
+    const flagged = B.filter((b) => b.notes.length);
+    senBox.innerHTML = `<p class="note">Learned from each sensor's own record: how much of an hour's air temperature change it shows within two hours, how big its hourly swings are next to the air's, and its normal hour-to-hour noise once the air is accounted for. A sensor feels the air less the deeper it is buried and under snow; changes this response does not explain are what the fault model looks at.</p>
+      <div class="tablewrap"><table class="data sensors"><caption class="sr-only">Learned response of each soil sensor to the air</caption>
+      <thead><tr><th scope="col">Sensor</th><th scope="col">Air change felt within 2 h</th><th scope="col">Hourly swing, air = 1</th><th scope="col">Normal noise</th><th scope="col">Check</th></tr></thead>
+      <tbody>${B.map(
+        (b) => `<tr><th scope="row"><i class="sw" style="background:${DEPTH_COLOURS[b.depth_cm]}" aria-hidden="true"></i>${b.depth_cm} cm</th><td>${pct(b.coupling)}</td><td>${fmt(b.swing, 2)}</td><td>${fmt(b.noise_c, 2)} °C</td>
+          <td>${b.notes.length ? `<span class="lv lv-watch">${b.notes.some((n) => n.includes("swapped")) ? "Labels swapped?" : "Depth?"}</span>` : `<span class="lv lv-ok">As expected</span>`}</td></tr>`
+      ).join("")}</tbody></table></div>
+      ${flagged.length ? `<ul class="sensor-notes">${flagged.map((b) => b.notes.map((n) => `<li><b>${b.depth_cm} cm:</b> ${esc(n)}</li>`).join("")).join("")}</ul>` : ""}
+      <p class="note">Hours over the whole record after each sensor's first three days, snow-free and snow-covered together.</p>`;
+    report.sections.learning.sensors = B;
+    if (flagged.length) {
+      const swapped = flagged.find((b) => b.notes.some((n) => n.includes("swapped")));
+      brief("sensors", {
+        level: "watch",
+        text: swapped
+          ? `The ${swapped.depth_cm} cm sensor swings far more than the one labelled above it, so the depth labels may be swapped.`
+          : `The ${flagged[0].depth_cm} cm sensor follows the air like a surface sensor; its depth, or whether it is exposed, needs checking.`,
+        href: "#sensors",
+      });
+    }
+  }
 
   // ---------------------------------------------------------------- how
   const w = L.model.weights;

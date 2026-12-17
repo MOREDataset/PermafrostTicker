@@ -4,6 +4,8 @@ import { buildRecord } from "../worker/record.js";
 import { dailySeries, maskSeries, scaleSpread, rng } from "../worker/decide.js";
 import {
   detectEvents,
+  airCoupling,
+  sensorBehaviour,
   fitFaultModel,
   faultChance,
   parseLabels,
@@ -71,6 +73,43 @@ test("finds an isolated spike and a stuck sensor, and nothing in clean data", ()
   assert.match(flat.id, /^TEST02\/soil_30\/2026-11-15T\d\d$/);
   // the rules alone call the isolated spike a likely fault
   assert.ok(faultChance(FEATURES.map((F) => PRIOR[F.key] ?? 0), spike.f) > 0.9);
+});
+
+test("a sensor that follows the air is learned, not flagged, and its depth label is questioned", () => {
+  // the "15 cm" sensor swings 1.5 times the air's daily cycle (as if at the surface) and the
+  // "0 cm" sensor is damped: the labels look swapped
+  const rec = station((rows) => {
+    rows.forEach((r, q) => {
+      const day = q / 96;
+      r.SoilT_2_C = +(-1 + 1.5 * (r.AirT_Primary_C + 2 + 0.6 * day)).toFixed(3);
+      r.SoilT_1_C = +(-1.5 - 0.1 * day + 0.05 * Math.sin((2 * Math.PI * (q - 12)) / 96)).toFixed(3);
+    });
+  });
+  const raw = rec.hourly.values.soil_15;
+  const bigHours = raw.filter((v, i) => i > 0 && Math.abs(v - raw[i - 1]) > 1).length;
+  assert.ok(bigHours > 20, `the old 1 °C rule would flag ${bigHours} hours`);
+  const C = airCoupling(rec);
+  assert.ok(C.soil_15.coupling > 1.2 && C.soil_15.coupling < 1.8, `coupling ${C.soil_15.coupling}`);
+  assert.ok(C.soil_30.coupling < 0.1, `deep coupling ${C.soil_30.coupling}`);
+  assert.equal(detectEvents("TEST02", rec).filter((e) => e.key === "soil_15").length, 0);
+  const B = sensorBehaviour(C);
+  const b15 = B.find((b) => b.key === "soil_15");
+  assert.equal(b15.surface_like, true);
+  assert.ok(b15.notes.some((n) => /surface sensor/.test(n)));
+  assert.ok(b15.notes.some((n) => /labelled 0 cm .* swapped/.test(n)));
+  assert.equal(B.find((b) => b.key === "soil_30").notes.length, 0);
+  // a real 4 °C spike on top of the air response is still found, and the text says how much the air does not explain
+  const rec2 = station((rows) => {
+    rows.forEach((r, q) => {
+      const day = q / 96;
+      r.SoilT_2_C = +(-1 + 1.5 * (r.AirT_Primary_C + 2 + 0.6 * day)).toFixed(3);
+    });
+    for (let q = 12 * 96 + 40; q < 12 * 96 + 44; q++) rows[q].SoilT_2_C += 4;
+  });
+  const ev = detectEvents("TEST02", rec2).filter((e) => e.key === "soil_15");
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].type, "spike");
+  assert.match(ev[0].text, /more than its learned response to the air/);
 });
 
 test("a flat line within 0.5 °C of 0 °C is the zero curtain, not an event", () => {

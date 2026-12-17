@@ -191,15 +191,105 @@ function voltsAt(battery, ms) {
   return Math.abs(battery.t[i] - ms) <= 2 * HOUR && finite(battery.volts[i]) ? battery.volts[i] : null;
 }
 
+const median = (a) => quantile([...a].sort((x, y) => x - y), 0.5);
+/** Standard deviation from the median absolute deviation (robust to the faults it should find). */
+const robustSd = (a) => {
+  if (a.length < 3) return null;
+  const m = median(a);
+  return 1.4826 * median(a.map((x) => Math.abs(x - m)));
+};
+
 /**
- * Find unusual readings in the whole hourly record: hour-to-hour jumps (soil below the surface
- * more than 1 °C, the 0 cm sensor more than 3 °C that the air did not make), flat lines (a value
+ * How each soil sensor follows the air, learned from its own record. Its hour-to-hour change is
+ * fitted as b0 x (the air's change this hour) + b1 x (the air's change the hour before), by least
+ * squares over every hour after its first 3 days (changes over 5 °C left out as likely faults).
+ * coupling = b0 + b1: the share of an air change the sensor feels within two hours (near 1 at a bare
+ * surface, near 0 deep down or under snow). swing = its typical hourly change over the air's. noise_c
+ * = the robust spread of what the air does not explain: the sensor's normal hour-to-hour noise.
+ * @returns {Record<string, {n:number, b0:number, b1:number, coupling:number|null, swing:number|null, noise_c:number|null}>}
+ */
+export function airCoupling(record) {
+  const H = record?.hourly;
+  const air = H?.values?.air;
+  if (!air) return {};
+  const d1 = (arr, i) => (i > 0 && finite(arr[i]) && finite(arr[i - 1]) ? arr[i] - arr[i - 1] : null);
+  const out = {};
+  for (const key of Object.keys(H.values).filter((k) => /^soil_\d+$/.test(k))) {
+    const v = H.values[key];
+    const first = v.findIndex(finite);
+    if (first < 0) continue;
+    const rows = [];
+    for (let i = Math.max(2, first + 72); i < v.length; i++) {
+      const ds = d1(v, i);
+      const a0 = d1(air, i);
+      const a1 = d1(air, i - 1);
+      if (ds == null || a0 == null || a1 == null || Math.abs(ds) > 5 || Math.abs(a0) > 10 || Math.abs(a1) > 10) continue;
+      rows.push([ds, a0, a1]);
+    }
+    if (rows.length < 72) {
+      out[key] = { n: rows.length, b0: 0, b1: 0, coupling: null, swing: null, noise_c: null };
+      continue;
+    }
+    let s11 = 0, s12 = 0, s22 = 0, t1 = 0, t2 = 0;
+    for (const [ds, a0, a1] of rows) {
+      s11 += a0 * a0;
+      s12 += a0 * a1;
+      s22 += a1 * a1;
+      t1 += a0 * ds;
+      t2 += a1 * ds;
+    }
+    const det = s11 * s22 - s12 * s12;
+    const b0 = det > 1e-9 ? (t1 * s22 - t2 * s12) / det : 0;
+    const b1 = det > 1e-9 ? (t2 * s11 - t1 * s12) / det : 0;
+    const sa = robustSd(rows.map((r) => r[1]));
+    out[key] = {
+      n: rows.length,
+      b0: r2(b0, 3),
+      b1: r2(b1, 3),
+      coupling: r2(b0 + b1, 3),
+      swing: sa > 0 ? r2(robustSd(rows.map((r) => r[0])) / sa, 3) : null,
+      noise_c: r2(robustSd(rows.map(([ds, a0, a1]) => ds - b0 * a0 - b1 * a1)), 3),
+    };
+  }
+  return out;
+}
+
+/** A sensor follows the air like a bare surface when it feels half of an air change or swings half as much. */
+const surfaceLike = (c) => c != null && ((c.coupling ?? 0) >= 0.5 || (c.swing ?? 0) >= 0.5);
+
+/**
+ * What each soil sensor's learned behaviour says about where it sits: a sensor below the surface
+ * that follows the air like a surface sensor, or one that swings far more than a shallower one
+ * (labels possibly swapped). For the station report and the log.
+ */
+export function sensorBehaviour(coupling) {
+  const keys = Object.keys(coupling || {}).sort((a, b) => depthOf(a) - depthOf(b));
+  const out = keys.map((key) => {
+    const c = coupling[key];
+    return { key, depth_cm: depthOf(key), n_hours: c.n, coupling: c.coupling, swing: c.swing, noise_c: c.noise_c, surface_like: surfaceLike(c), notes: [] };
+  });
+  for (const s of out) {
+    if (s.surface_like && s.depth_cm > 0)
+      s.notes.push(`Follows the air like a surface sensor (hourly swings ${s.swing?.toFixed(2)} of the air's; ${Math.round(100 * Math.max(0, s.coupling ?? 0))}% of an air change felt within 2 hours). A sensor buried at ${s.depth_cm} cm should be damped: its depth, or whether it is exposed, needs checking.`);
+    for (const t of out) {
+      if (t.depth_cm >= s.depth_cm || s.swing == null || t.swing == null) continue;
+      if (s.swing >= 0.1 && s.swing >= 2 * t.swing)
+        s.notes.push(`Swings ${(s.swing / Math.max(t.swing, 0.01)).toFixed(0)} times more than the sensor labelled ${t.depth_cm} cm above it: the two labels may be swapped.`);
+    }
+  }
+  return out;
+}
+
+/**
+ * Find unusual readings in the whole hourly record: hour-to-hour soil jumps that the sensor's
+ * learned response to the air (airCoupling) does not explain, by more than 1 °C (3 °C at the
+ * surface or for a sensor that behaves like one) or 5 times its normal noise; flat lines (a value
  * repeated exactly for 6 hours in the air, 48 hours in the soil; not within 0.5 °C of 0 °C, where
  * the zero curtain holds soil still) and hours when the two air sensors' changes differ by more
  * than 3 °C. Flagged hours closer than 3 hours together form one event.
  * @returns {object[]} events with id, key, type, start/end (ms), hours, text and features
  */
-export function detectEvents(stationId, record) {
+export function detectEvents(stationId, record, coupling = airCoupling(record)) {
   const H = record?.hourly;
   if (!H) return [];
   const t0 = Date.parse(H.start);
@@ -219,9 +309,11 @@ export function detectEvents(stationId, record) {
     return out;
   };
   const others = (key) => keys.filter((k) => k !== key);
-  // did another sensor move the same way by at least 30% of the change within an hour? Below the
-  // surface only the other soil sensors count: the air cannot move buried soil that fast.
-  const neighbours = (key) => others(key).filter((k) => k !== "air" || key === "soil_0");
+  // did another sensor move the same way by at least 30% of the change within an hour? The air
+  // counts only for sensors that follow it (the 0 cm sensor, or a coupling of 0.2 or more): it
+  // cannot move well-buried soil that fast.
+  const followsAir = (key) => key === "soil_0" || (coupling[key]?.coupling ?? 0) >= 0.2;
+  const neighbours = (key) => others(key).filter((k) => k !== "air" || followsAir(key));
   const sharedMove = (key, i, delta) =>
     neighbours(key).some((k) => {
       for (const j of [i - 1, i, i + 1]) {
@@ -269,41 +361,60 @@ export function detectEvents(stationId, record) {
     const v = H.values[key];
     const depth = depthOf(key);
     if (key !== "air") {
-      // ---- jumps and spikes
-      const thr = depth === 0 ? 3 : 1;
+      // ---- jumps and spikes: the part of each hourly change that the learned air response does not explain
+      const C = coupling[key] || {};
+      const b0 = C.coupling == null ? 0 : C.b0;
+      const b1 = C.coupling == null ? 0 : C.b1;
+      const coupled = (C.coupling ?? 0) >= 0.2;
+      const floor = depth === 0 || surfaceLike(C) ? 3 : 1;
+      const thr = Math.max(floor, 5 * (C.noise_c ?? 0));
+      const resid = (i) => {
+        const ds = d1(v, i);
+        if (ds == null) return null;
+        const a0 = d1(H.values.air, i);
+        const a1 = d1(H.values.air, i - 1);
+        if (coupled) return ds - (a0 ?? 0) * b0 - (a1 ?? 0) * b1;
+        if (depth === 0 && a0 != null && Math.sign(a0) === Math.sign(ds) && Math.abs(a0) >= Math.abs(ds) * 0.5) return 0;
+        return ds;
+      };
       const flags = [];
       for (let i = 1; i < n; i++) {
-        const ds = d1(v, i);
-        if (ds == null || Math.abs(ds) <= thr) continue;
-        if (depth === 0) {
-          const da = d1(H.values.air, i);
-          if (da != null && Math.sign(da) === Math.sign(ds) && Math.abs(da) >= Math.abs(ds) * 0.5) continue;
-        }
-        flags.push(i);
+        const r = resid(i);
+        if (r != null && Math.abs(r) > thr) flags.push(i);
       }
       for (const g of groups(flags)) {
         // the size is the largest change in the group, the direction that of its first change
         let size = 0;
+        let unexplained = 0;
         for (let i = g.start; i <= g.end; i++) {
           const ds = d1(v, i);
           if (ds != null) size = Math.max(size, Math.abs(ds));
+          const r = resid(i);
+          if (r != null) unexplained = Math.max(unexplained, Math.abs(r));
         }
         const big = Math.sign(d1(v, g.start)) * size;
-        const before = finite(v[g.start - 1]) ? v[g.start - 1] : null;
+        // a spike: within 3 hours the change (net of the air response, for a sensor that follows
+        // the air) comes back to within 30% of its size
+        const tol = 0.3 * (coupled ? unexplained : size);
         let back = null;
-        for (let i = g.end; i <= Math.min(n - 1, g.end + 3); i++) {
-          if (before != null && finite(v[i]) && Math.abs(v[i] - before) <= 0.3 * Math.abs(big)) {
+        let net = 0;
+        for (let i = g.start; i <= Math.min(n - 1, g.end + 3); i++) {
+          const r = coupled ? resid(i) : d1(v, i);
+          if (r == null) break;
+          net += r;
+          if (i >= g.end && Math.abs(net) <= tol) {
             back = i;
             break;
           }
         }
         const isolated = !sharedMove(key, g.start, big);
         const spike = back != null;
+        const airPart = coupled && size - unexplained >= 0.1 ? `, ${unexplained.toFixed(1)} °C more than its learned response to the air` : "";
         const text =
-          `${keyLabel(key)[0].toUpperCase()}${keyLabel(key).slice(1)} ${big > 0 ? "rose" : "fell"} ${Math.abs(big).toFixed(1)} °C in one hour at ${akstText(tm(g.start))}` +
+          `${keyLabel(key)[0].toUpperCase()}${keyLabel(key).slice(1)} ${big > 0 ? "rose" : "fell"} ${Math.abs(big).toFixed(1)} °C in one hour at ${akstText(tm(g.start))}${airPart}` +
           `${spike ? ` and came back within ${Math.max(1, back - g.end)} hour${back - g.end > 1 ? "s" : ""}` : ""}; ` +
           `${isolated ? "no other sensor at the station moved with it" : "another sensor moved the same way"}.`;
-        events.push(base(key, spike ? "spike" : "jump", g, { text, f: { spike: spike ? 1 : 0, isolated: isolated ? 1 : 0, size: Math.min(3, Math.max(0, Math.log2(Math.abs(big) / thr))) } }));
+        events.push(base(key, spike ? "spike" : "jump", g, { text, f: { spike: spike ? 1 : 0, isolated: isolated ? 1 : 0, size: Math.min(3, Math.max(0, Math.log2(unexplained / thr))) } }));
       }
     }
     // ---- flat lines
@@ -620,6 +731,7 @@ export function learningReport({ stations, records, decisions, eventsBy, verific
       recent: scored.slice(-12).reverse().map((e) => eventOut(e, fl.weights)),
       verification: verification[st.id] || null,
       masked: masksBy[st.id] || [],
+      behaviour: sensorBehaviour(airCoupling(records.get(st.id))),
       models: (decisions.stations[st.id]?.soil || []).map((s) => ({
         depth_cm: s.depth_cm,
         trained_days: s.model?.n_train ?? null,
@@ -650,7 +762,9 @@ export const METHOD = {
     "The 80th percentile of the misses, in half-widths of the 80% range, sets how much later outlooks are widened or narrowed (shrunk towards no change " +
     "while there are few scores, kept within 0.7 to 3, applied from 20 scores, zero-curtain outlooks left out).",
   faults:
-    "Unusual readings in the whole record become events: soil jumps over 1 °C in an hour (3 °C at 0 cm, unless the air moved the same way), values repeated exactly " +
+    "Each soil sensor's response to the air is learned from its own record (its hourly change fitted to the air's change this hour and the hour before, least squares; " +
+    "the rest is its normal noise). Unusual readings in the whole record become events: soil changes in an hour that this response does not explain by more than 1 °C " +
+    "(3 °C at the surface or for a sensor that behaves like one) or 5 times its normal noise, values repeated exactly " +
     "for 6 hours (air) or 48 hours (soil, except within 0.5 °C of 0 °C), the two air sensors' hourly changes differing by more than 3 °C, and days more than 6 standard " +
     "errors from the learned soil model (6, in the latest 30 days). A logistic regression gives each the chance of a sensor fault. Its weights start at expert rules (the prior, standard deviation 1) " +
     "and are updated by Newton's method with every expert answer (maximum a posteriori).",
