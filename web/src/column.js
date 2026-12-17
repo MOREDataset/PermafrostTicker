@@ -8,14 +8,19 @@ import { liveFor, stationById, series, nearestStation, DEPTH_COLOURS } from "./s
 import { nextPasses } from "./satellites.js";
 import { lineChart } from "./chart.js";
 import { toMGRS, compass, bearing } from "./lib/coords.js";
-import { getDecisions, PRIORITY, batteryText, accessText, soilOutlookText, headlineSoil, groundNowText } from "./lib/decisions.js";
+import { getDecisions, PRIORITY, LEVEL, batteryText, accessText, soilOutlookText, headlineSoil, groundNowText, glanceTiles } from "./lib/decisions.js";
+import { getLearning, getPhotos } from "./lib/learning.js";
+import { STRATA_STYLE } from "./lib/strata.js";
+import { aerialHtml, fitZoom, ESRI_CREDIT } from "./lib/aerial.js";
 
 const STRATA = [
-  { key: "orbital", title: "Orbital", glyph: "🛰", sub: "Sentinel-1, NISAR and other Earth-observation satellites" },
-  { key: "airborne", title: "Airborne", glyph: "✈", sub: "Fixed-wing and UAS surveys" },
-  { key: "surface", title: "Surface", glyph: "📡", sub: "Weather and soil monitoring stations, online via Starlink" },
-  { key: "subsurface", title: "Subsurface", glyph: "⛏", sub: "Active layer, permafrost and soil, from mapping surveys" },
-];
+  { key: "orbital", sub: "Sentinel-1, NISAR and other Earth-observation satellites" },
+  { key: "airborne", sub: "Fixed-wing and UAS surveys" },
+  { key: "surface", sub: "Weather and soil monitoring stations, online via Starlink" },
+  { key: "subsurface", sub: "Active layer, permafrost and soil, from mapping surveys" },
+].map((s) => ({ ...s, title: STRATA_STYLE[s.key].label, glyph: STRATA_STYLE[s.key].glyph }));
+// open when a column opens: a station's own layers, or everything but the (mostly empty) airborne one
+const OPEN = { station: ["surface", "subsurface"], point: ["orbital", "surface", "subsurface"] };
 
 const active = {}; // stratum -> { id, handle }
 let viewer = null;
@@ -170,18 +175,31 @@ export async function openColumn({ lat, lon, stationId = null }) {
   actions.querySelector('[data-copy="xy"]').addEventListener("click", (e) => copyText(e.currentTarget, `${lat.toFixed(5)}, ${lon.toFixed(5)}`));
 
   const body = document.getElementById("col-body");
+  const open = OPEN[st ? "station" : "point"];
   body.innerHTML = STRATA.map(
-    (s) => `<section class="stratum ${s.key}" data-stratum="${s.key}">
-      <h3><span class="glyph" aria-hidden="true">${s.glyph}</span>${s.title}</h3>
-      <div class="sub">${s.sub}</div>
+    (s) => `<details class="stratum ${s.key}" data-stratum="${s.key}" id="st-${s.key}" ${open.includes(s.key) ? "open" : ""}>
+      <summary><h3><span class="glyph" aria-hidden="true">${s.glyph}</span>${s.title}<span class="n-layers">${LAYERS[s.key].length} layer${LAYERS[s.key].length === 1 ? "" : "s"}</span></h3>
+      <div class="sub">${s.sub}</div></summary>
       <div class="layers">${LAYERS[s.key].map((L) => layerRow(s.key, L)).join("")}</div>
       <div class="legend-slot"></div>
       <div class="readouts" id="ro-${s.key}"></div>
-    </section>`,
+    </details>`,
   ).join("");
+  const nav = document.getElementById("col-nav");
+  nav.innerHTML = STRATA.map((s) => `<a href="#st-${s.key}" class="chip c-${s.key}" data-go="${s.key}"><span class="dot" aria-hidden="true"></span>${s.title}</a>`).join("");
+  nav.querySelectorAll("a[data-go]").forEach((a) =>
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      const sec = document.getElementById(`st-${a.dataset.go}`);
+      sec.open = true;
+      sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      sec.querySelector("summary")?.focus({ preventScroll: true });
+    }),
+  );
   document.getElementById("column").hidden = false;
-  body.scrollTop = 0;
+  document.getElementById("col-scroll").scrollTop = 0;
   where.focus({ preventScroll: true }); // screen readers announce the new column; Esc closes it
+  columnMedia(lat, lon, st);
   columnBrief(st);
 
   body.querySelectorAll("input[data-layer]").forEach((inp) => inp.addEventListener("click", onLayerClick));
@@ -345,7 +363,7 @@ async function columnBrief(st) {
   el.hidden = true;
   el.innerHTML = "";
   if (!st) return;
-  const all = await getDecisions();
+  const [all, learn] = await Promise.all([getDecisions(), getLearning()]);
   const d = all?.stations?.[st.id];
   if (!d || current?.stationId !== st.id) return;
   const p = PRIORITY[d.priority.level];
@@ -358,10 +376,64 @@ async function columnBrief(st) {
     ["Next two weeks", head ? soilOutlookText(head) : null],
     ["Winter access", d.access?.soil?.available ? accessText(d.access) : null],
   ].filter(([, t]) => t);
+  const tiles = glanceTiles(st, d, l);
+  const q = learn?.stations?.[st.id]?.questions?.length || 0;
   el.innerHTML = `<div class="prio prio-${p.cls}"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>
-    <dl class="brief-kv">${items.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("")}</dl>
+    <h3 class="glance-h">At a glance</h3>
+    <ul class="glance">${tiles
+      .map(
+        (t) => `<li class="tile lv-${t.level}"><span class="t-label">${esc(t.label)}</span><span class="t-value">${t.level === "act" || t.level === "watch" ? `<span class="t-mark" aria-hidden="true">${LEVEL[t.level].mark}</span>` : ""}${esc(t.value)}</span><span class="t-sub">${esc(t.sub)}</span>${t.level === "act" || t.level === "watch" ? `<span class="sr-only"> (${LEVEL[t.level].label})</span>` : ""}</li>`,
+      )
+      .join("")}</ul>
+    <details class="brief-more"><summary>In full sentences</summary><dl class="brief-kv">${items.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("")}</dl></details>
+    ${q ? `<a class="learn-link" href="${reportUrl(st.lat, st.lon, st.id)}#learn" target="_blank" rel="noopener"><span aria-hidden="true">🧠</span> The models have ${q} question${q > 1 ? "s" : ""} for an expert about this station's readings ↗</a>` : ""}
     <a class="more-link" href="${reportUrl(st.lat, st.lon, st.id)}#decide" target="_blank" rel="noopener">Decision support, model skill and charts in the site report ↗</a>`;
   el.hidden = false;
+}
+
+/** The picture at the top of the column: the station's field photo, and the site from above. */
+async function columnMedia(lat, lon, st) {
+  const fig = document.getElementById("col-media");
+  fig.hidden = true;
+  fig.innerHTML = "";
+  const photo = st ? (await getPhotos())[st.id] : null;
+  if (!stillCurrent(lat, lon)) return;
+  const z = st ? 16 : 14;
+  const markers = [{ lat, lon, kind: st ? "site" : "point" }];
+  const views = [];
+  if (photo)
+    views.push({
+      key: "photo",
+      label: "Field photo",
+      html: `<img class="photo" src="${esc(photo.small)}" alt="${esc(photo.alt || `${st.id} station`)}" loading="lazy">`,
+      caption: `${esc(photo.caption || "")}${photo.taken ? ` (${esc(photo.taken)})` : ""} Photo: ${esc(photo.credit || "UND field crew")}.`,
+    });
+  views.push({
+    key: "above",
+    label: "From above",
+    html: aerialHtml({ lat, lon, z, w: 640, h: 360, markers, alt: `Satellite image around ${st ? `station ${st.id}` : "the clicked point"}, about ${z === 16 ? "600 m" : "2.4 km"} across, with the ${st ? "station" : "point"} marked in the centre.` }),
+    caption: `${st?.position?.status === "proposed" ? "Marker at the proposed field-GPS position. " : st?.position?.status === "approximate" ? "Marker at an approximate position. " : ""}${ESRI_CREDIT}; dates vary by place, so the station may not be in the picture yet.`,
+  });
+  fig.innerHTML = `${views.length > 1 ? `<div class="media-tabs" role="tablist" aria-label="Picture of this place">${views.map((v, i) => `<button role="tab" id="mt-${v.key}" aria-selected="${i === 0}" aria-controls="mp-${v.key}" tabindex="${i === 0 ? 0 : -1}" data-view="${v.key}">${v.label}</button>`).join("")}</div>` : ""}
+    ${views.map((v, i) => `<div class="media-pane" id="mp-${v.key}" ${views.length > 1 ? `role="tabpanel" aria-labelledby="mt-${v.key}"` : ""} ${i ? "hidden" : ""}>${v.html}<figcaption>${v.caption}</figcaption></div>`).join("")}`;
+  const tabs = [...fig.querySelectorAll("[role=tab]")];
+  const show = (key) =>
+    tabs.forEach((t) => {
+      const on = t.dataset.view === key;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+      fig.querySelector(`#mp-${t.dataset.view}`).hidden = !on;
+    });
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => show(t.dataset.view));
+    t.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      show(n.dataset.view);
+      n.focus();
+    });
+  });
+  fig.hidden = false;
 }
 
 // ---------------------------------------------------------------- airborne

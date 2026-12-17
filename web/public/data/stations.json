@@ -1,5 +1,5 @@
 {
- "source": "UND Alaska Permafrost Network station list (station_data_survey/tableau/stations.csv) and field notes, 2026-10-14. Pending check against the und-dalton station wiki.",
+ "source": "UND station list (Oct 2026) and field notes; positions checked on 17 Dec 2026 against the field photos camera GPS, USGS 3DEP elevation and OpenStreetMap roads.",
  "stations": [
   {
    "id": "DYTF20",
@@ -9,6 +9,13 @@
    "lon": -149.5346,
    "elev_ft": 1924,
    "location_note": null,
+   "position": {
+    "status": "listed",
+    "source": "UND station list (October 2026)",
+    "elev_source": "UND station list",
+    "listed": null,
+    "evidence": []
+   },
    "note": "Modem labelled SM-DYTF05 (reused program).",
    "colour": "#E69F00",
    "connectivity": "Starlink",
@@ -50,8 +57,18 @@
    "lat": 66.138185,
    "lon": -150.173455,
    "elev_ft": 811,
-   "location_note": "Approximate: camera GPS of the pre-upgrade UND Site 10 (photos 24 May 2026); the August 2026 mast may be offset. Elevation from USGS 3DEP.",
-   "note": "Region label pending: reference maps place the site in the Ray Mountains ecoregion.",
+   "location_note": "Approximate: camera GPS of the old UND Site 10 (photos of 24 May 2026). The station upgraded in August 2026 may stand elsewhere.",
+   "position": {
+    "status": "approximate",
+    "source": "Camera GPS of the pre-upgrade UND Site 10, 24 May 2026",
+    "elev_source": "USGS 3DEP at this position",
+    "listed": null,
+    "evidence": [
+     "There are no photos of the August 2026 installation, so its position is not known yet.",
+     "A network map of the stations marks the upgraded station about 6 km north-east of Site 10, but that mark sits 5 km from any road and is most likely drawn offset so that it can be read; a GPS fix or the station page is needed."
+    ]
+   },
+   "note": "The ecoregion map places this position in the Ray Mountains.",
    "colour": "#56B4E9",
    "connectivity": "Starlink",
    "soil_channels": [
@@ -89,10 +106,26 @@
    "id": "DBSF27",
    "name": "Permafrost Station DBSF27",
    "region": "Southern Foothills, Brooks Range",
-   "lat": 67.684157,
-   "lon": -149.726958,
-   "elev_ft": 1466,
-   "location_note": "Field photo GPS puts the station at 67.69440, -149.73215, 1.2 km NNW of these coordinates. Not yet resolved.",
+   "lat": 67.6944,
+   "lon": -149.73215,
+   "elev_ft": 1515,
+   "location_note": "Position from the field crew camera GPS (three visits, Oct 2026), proposed in place of the station list position 1.2 km to the south-south-east; awaiting confirmation by UND.",
+   "position": {
+    "status": "proposed",
+    "source": "Camera GPS of the field photos on three visits in October 2026 (spread under 10 m)",
+    "elev_source": "USGS 3DEP at this position",
+    "listed": {
+     "lat": 67.684157,
+     "lon": -149.726958,
+     "elev_ft": 1466
+    },
+    "evidence": [
+     "Three visits on different days gave the same camera position within 10 m. A camera without a fix repeats the last place it had one, which would differ from day to day.",
+     "The listed elevation (1,466 ft) matches the 3DEP ground at the listed point, so it was most likely read from a map there and moves with the position: 3DEP gives 1,515 ft (462 m) at the camera position.",
+     "Both positions sit beside the highway (16 m and 22 m from the mapped centreline), so the distance to the road does not decide it.",
+     "The listed coordinates may be the planned site from before the installation (5 to 11 Oct 2026)."
+    ]
+   },
    "note": null,
    "colour": "#009E73",
    "connectivity": "Starlink",
@@ -123,10 +156,26 @@
    "id": "DBNF26",
    "name": "Permafrost Station DBNF26",
    "region": "Northern Foothills, Brooks Range (Atigun Pass)",
-   "lat": 68.108451,
-   "lon": -149.532086,
-   "elev_ft": 3541,
-   "location_note": "Field photo GPS (4-5 Oct 2026) puts the station at 68.17793, -149.42887, 8.8 km NE of these coordinates. Not yet resolved.",
+   "lat": 68.17793,
+   "lon": -149.42887,
+   "elev_ft": 3420,
+   "location_note": "Position from the field crew camera GPS (4 and 5 Oct 2026), proposed in place of the station list position 8.8 km to the south-west; awaiting confirmation by UND.",
+   "position": {
+    "status": "proposed",
+    "source": "Camera GPS of the field photos, 4 and 5 Oct 2026 (65 photos at the site)",
+    "elev_source": "USGS 3DEP at this position",
+    "listed": {
+     "lat": 68.108451,
+     "lon": -149.532086,
+     "elev_ft": 3541
+    },
+    "evidence": [
+     "The listed position lies on the Dalton Highway centreline (about 1 m from the mapped road) on the south side of the Atigun Pass divide: it looks like a point picked from a map, not a fix at a station set back from the road.",
+     "The camera GPS gave the same position on both visit days. The same camera put DBNF22 within 20 m of its listed position.",
+     "The camera position is 19 m from the highway on the north side of the pass, in the Atigun River valley, which fits the station name (DBNF, Northern Foothills).",
+     "Elevation does not settle it: the listed 3,541 ft (1,079 m) is 15 m above the 3DEP ground at the listed point and 37 m above it at the camera position."
+    ]
+   },
    "note": null,
    "colour": "#CC79A7",
    "connectivity": "Starlink",
@@ -161,7 +210,14 @@
    "lon": -149.592644,
    "elev_ft": 2392,
    "location_note": null,
-   "note": null,
+   "position": {
+    "status": "listed",
+    "source": "UND station list (October 2026); the field photos camera GPS agrees within 20 m",
+    "elev_source": "UND station list",
+    "listed": null,
+    "evidence": []
+   },
+   "note": "Logger site description: Dalton Highway @ Toolik Camp Garage, MP 284.5.",
    "colour": "#0072B2",
    "connectivity": "Starlink",
    "soil_channels": [
@@ -203,6 +259,13 @@
    "lon": -149.515086,
    "elev_ft": 2967,
    "location_note": null,
+   "position": {
+    "status": "listed",
+    "source": "UND station list (October 2026)",
+    "elev_source": "UND station list",
+    "listed": null,
+    "evidence": []
+   },
    "note": "Logger program is named DBNF09 internally (reused program file); data are DBNF23.",
    "colour": "#D55E00",
    "connectivity": "Starlink",

@@ -5,10 +5,6 @@
   --glass: rgba(9, 16, 32, 0.82);
   --line: rgba(160, 180, 230, 0.22);
   --accent: #7aa2ff;
-  --orbital: linear-gradient(180deg, #0b1d3a 0%, #23407a 100%);
-  --airborne: linear-gradient(180deg, #1f3f6e 0%, #2f5c92 100%);
-  --surface: linear-gradient(180deg, #24532d 0%, #3f5e22 100%);
-  --subsurface: linear-gradient(180deg, #5a3d24 0%, #2d2a33 70%, #3a4f66 100%);
   --good: #3fbf6a;
   --warn: #f0a53a;
   --bad: #e5534b;
@@ -106,27 +102,39 @@ nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-con
 .col-actions a.primary { text-decoration: none; font-size: 13px; padding: 6px 12px; }
 .col-actions .ghost { padding: 5px 9px; font-size: 12px; }
 .col-coords { font-size: 11.5px; color: var(--ink-2); margin-top: 6px; font-variant-numeric: tabular-nums; user-select: all; }
-#col-body { overflow-y: auto; flex: 1; }
+.col-scroll { overflow-y: auto; flex: 1; overscroll-behavior: contain; }
+/* ---- the picture at the top: field photo and the site from above */
+.col-media { margin: 0; padding: 10px 14px 4px; }
+.col-media figcaption { font-size: 11px; color: var(--ink-2); margin-top: 4px; line-height: 1.35; }
+.col-media .photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; display: block; background: #111a2e; }
+/* ---- jump links to the four layers, kept in view while the column scrolls */
+.col-nav { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 14px; background: rgba(9, 16, 32, 0.96); border-bottom: 1px solid var(--line); }
+#col-body { flex: none; }
 .tag { display: inline-block; font-size: 9.5px; letter-spacing: 0.06em; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: 1px; font-weight: 700; }
-.tag.t-obs { background: rgba(63, 191, 106, 0.3); color: #c9f7d6; }
-.tag.t-model { background: rgba(122, 162, 255, 0.3); color: #dbe5ff; }
-.tag.t-map { background: rgba(190, 140, 255, 0.3); color: #eadcff; }
-.tag.t-sat { background: rgba(255, 209, 102, 0.28); color: #fff0c4; }
-.tag.t-calc { background: rgba(255, 255, 255, 0.16); color: #e6ecf7; }
-.tag.t-air { background: rgba(223, 240, 255, 0.24); color: #f0f8ff; }
+/* What kind of number a readout holds. Colour is kept for the layers, so these are neutral: a measurement
+   is a solid light tag, everything else (model, map, satellite, computed) an outlined one. */
+.tag { border: 1px solid rgba(255, 255, 255, 0.5); color: #e6ecf7; background: transparent; }
+.tag.t-obs { background: #e6ecf7; color: #071024; border-color: #e6ecf7; }
 .more-link { display: block; margin-top: 8px; font-size: 12.5px; color: #cfe0ff; }
 
-.stratum { position: relative; padding: 12px 14px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
-.stratum::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--dot);
+.stratum { position: relative; padding: 0 14px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); scroll-margin-top: 46px; }
+.stratum::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--dot); }
+.stratum:not([open]) { padding-bottom: 0; }
+.stratum.orbital { --dot: var(--c-orbital); } .stratum.airborne { --dot: var(--c-airborne); }
+.stratum.surface { --dot: var(--c-surface); } .stratum.subsurface { --dot: var(--c-subsurface); }
+.stratum > summary {
+  list-style: none; cursor: pointer; margin: 0 -14px; padding: 10px 14px 8px 18px; position: relative;
+  background: color-mix(in srgb, var(--dot) 16%, rgba(9, 16, 32, 0.9));
 }
-.stratum.orbital { background: var(--orbital); --dot: #9db7ff; }
-.stratum.airborne { background: var(--airborne); --dot: #dff0ff; }
-.stratum.surface { background: var(--surface); --dot: #c8f08f; }
-.stratum.subsurface { background: var(--subsurface); --dot: #d9b48a; }
-.stratum h3 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
-.stratum .sub { font-size: 12px; color: rgba(255, 255, 255, 0.86); margin: 2px 0 8px; }
-.stratum .glyph { font-size: 18px; }
+.stratum > summary::-webkit-details-marker { display: none; }
+.stratum > summary::after { content: "▾"; position: absolute; right: 14px; top: 11px; color: var(--ink-2); transition: transform 0.15s; }
+.stratum:not([open]) > summary::after { transform: rotate(-90deg); }
+.stratum > summary:hover { background: color-mix(in srgb, var(--dot) 26%, rgba(9, 16, 32, 0.9)); }
+.stratum h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; color: var(--dot); padding-right: 18px; }
+.stratum h3 .n-layers { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--ink-2); letter-spacing: 0.02em; }
+.stratum .sub { font-size: 12px; color: var(--ink-2); margin: 2px 0 0; }
+.stratum .glyph { font-size: 17px; }
+.stratum > .layers { margin-top: 10px; }
 
 .layers { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px; }
 .layer {
@@ -192,6 +200,8 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 .modal-box h2 { margin-top: 0; }
 .modal-box a { color: #a9c3ff; }
 .modal-close { position: absolute; right: 10px; top: 8px; }
+.about-key { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.about-key .chip { font-size: 12.5px; }
 .strata-core { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .strata-core div { background: rgba(122, 162, 255, 0.12); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
 .strata-core b { display: block; margin-bottom: 4px; }
@@ -244,6 +254,23 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 .prio.prio-act { border-color: #ff6b61; } .prio-act .prio-mark { color: #ff9b94; }
 .prio.prio-watch { border-color: #f0a53a; } .prio-watch .prio-mark { color: #ffc46b; }
 .prio.prio-ok { border-color: #3fbf6a; } .prio-ok .prio-mark { color: #8ee4a8; }
+.glance-h { margin: 10px 0 4px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+.glance { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tile { display: flex; flex-direction: column; gap: 1px; padding: 7px 9px; border-radius: 9px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); border-top: 3px solid var(--lv, var(--line)); min-width: 0; }
+.tile .t-label { font-size: 11px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.06em; }
+.tile .t-value { font-size: 15px; font-weight: 700; color: var(--ink); line-height: 1.2; overflow-wrap: anywhere; }
+.tile .t-sub { font-size: 11.5px; color: var(--ink-2); line-height: 1.3; }
+.tile .t-mark { margin-right: 4px; color: var(--lv); }
+.tile.lv-act { --lv: #ff6b61; background: rgba(255, 107, 97, 0.1); }
+.tile.lv-watch { --lv: #f0a53a; }
+.tile.lv-ok { --lv: #3fbf6a; }
+.brief-more { margin-top: 6px; }
+.brief-more > summary { cursor: pointer; font-size: 12px; color: #cfe0ff; min-height: 24px; display: flex; align-items: center; gap: 6px; list-style: none; }
+.brief-more > summary::-webkit-details-marker { display: none; }
+.brief-more > summary::before { content: "▸"; transition: transform 0.15s; }
+.brief-more[open] > summary::before { transform: rotate(90deg); }
+.learn-link { display: block; margin-top: 8px; font-size: 12.5px; color: #ffc2d6; padding: 6px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--c-learn) 50%, transparent); background: color-mix(in srgb, var(--c-learn) 10%, transparent); text-decoration: none; }
+.learn-link:hover { background: color-mix(in srgb, var(--c-learn) 20%, transparent); }
 .brief-kv { display: grid; grid-template-columns: 92px 1fr; gap: 3px 8px; margin: 6px 0 0; }
 .brief-kv dt { color: var(--ink-3); font-weight: 600; }
 .brief-kv dd { margin: 0; color: var(--ink); }
@@ -266,6 +293,16 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 
 /* ---------------------------------------------------------------- field mode: high contrast for glare and bright light */
 [data-theme="field"] { --ink: #000; --ink-2: #111; --ink-3: #333; --line: #000; --glass: #fff; --accent: #0033a0; }
+[data-theme="field"] .col-nav { background: #fff; border-bottom: 2px solid #000; }
+[data-theme="field"] .col-media figcaption { color: #222; }
+[data-theme="field"] .stratum > summary { background: #fff; border-bottom: 2px solid var(--dot); }
+[data-theme="field"] .stratum > summary:hover { background: #ffe27a; }
+[data-theme="field"] .tile { background: #fff; border: 2px solid #000; border-top: 5px solid var(--lv, #000); }
+[data-theme="field"] .tile .t-label, [data-theme="field"] .tile .t-sub { color: #222; }
+[data-theme="field"] .tile.lv-act { --lv: #9b001c; background: #fff0f0; } [data-theme="field"] .tile.lv-watch { --lv: #7a4200; } [data-theme="field"] .tile.lv-ok { --lv: #005c27; }
+[data-theme="field"] .brief-more > summary { color: #0033a0; }
+[data-theme="field"] .learn-link { color: #9b1b4b; background: #fff; border: 2px solid #9b1b4b; }
+[data-theme="field"] .tag.t-obs { background: #000; color: #fff; }
 [data-theme="field"] body { font-size: 15px; }
 [data-theme="field"] #topbar { background: #fff; border-bottom: 2px solid #000; }
 [data-theme="field"] .subtitle { color: #111; }
@@ -291,8 +328,6 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 [data-theme="field"] .prio.prio-ok { border-left-color: #005c27; } [data-theme="field"] .prio-ok .prio-mark { color: #005c27; }
 [data-theme="field"] .stratum { background: #fff; color: #000; border-bottom: 2px solid #000; }
 [data-theme="field"] .stratum::before { width: 8px; }
-[data-theme="field"] .stratum.orbital { --dot: #0033a0; } [data-theme="field"] .stratum.airborne { --dot: #4b6b8a; }
-[data-theme="field"] .stratum.surface { --dot: #005c27; } [data-theme="field"] .stratum.subsurface { --dot: #6b4423; }
 [data-theme="field"] .stratum .sub, [data-theme="field"] .layer .meta, [data-theme="field"] .source, [data-theme="field"] .readout .muted, [data-theme="field"] .muted,
 [data-theme="field"] .kv dt, [data-theme="field"] .readout h4, [data-theme="field"] .col-kicker, [data-theme="field"] .col-where small, [data-theme="field"] .col-coords { color: #222; }
 [data-theme="field"] .layer, [data-theme="field"] .readout, [data-theme="field"] .legend { background: #f2f2f2; border: 1px solid #000; }

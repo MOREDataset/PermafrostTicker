@@ -283,6 +283,7 @@ function step(model, E, s) {
   return Math.max(-50, Math.min(30, s + predict(model, x)));
 }
 const nextE = (E, air) => E.map((e, k) => e + (air - e) / TAUS[k]);
+export { step as modelStep };
 
 /**
  * Hindcast skill: refit on the record before the last `window` days, then forecast 1-7 days ahead
@@ -373,6 +374,17 @@ export function curtainAtEnd(series, depth, { tol = 0.5, minDays = 3 } = {}) {
   for (let t = T; t >= 0 && finite(S[t]) && Math.abs(S[t]) <= tol; t--) n++;
   return n >= minDays ? { days: n, since: series.dates[T - n + 1], to: series.dates[T], tol_c: tol } : null;
 }
+/**
+ * Calibrate the spread of an outlook: move every trajectory away from (scale > 1) or towards
+ * (scale < 1) the day's median. The scale comes from how often past outlooks' 80% ranges held the
+ * observed value (worker/learn.js); 1 leaves the outlook as the model made it.
+ */
+export function scaleSpread(paths, scale = 1) {
+  if (!(scale > 0) || scale === 1 || !paths.length) return paths;
+  const days = paths[0].length;
+  const med = Array.from({ length: days }, (_, i) => quantile(paths.map((p) => p[i]).sort((a, b) => a - b), 0.5));
+  return paths.map((p) => p.map((v, i) => med[i] + scale * (v - med[i])));
+}
 function summarise(paths, dates, thresholds) {
   return dates.map((date, i) => {
     const v = paths.map((p) => p[i]).sort((a, b) => a - b);
@@ -393,7 +405,7 @@ function summarise(paths, dates, thresholds) {
  * @param {object} model   from selectSoilModel or fitSoilModel (ok)
  * @param {{dates:string[], members:number[][]}} ens  daily air temperature per member on the station's scale
  */
-export function soilForecast(series, depth, model, ens, { horizon = 14, draws = 4, seed = 7, thresholds = [-5, 0] } = {}) {
+export function soilForecast(series, depth, model, ens, { horizon = 14, draws = 4, seed = 7, thresholds = [-5, 0], scale = 1 } = {}) {
   const S = series.soil[depth];
   const T = lastSoil(series, depth);
   if (T < 0) return null;
@@ -432,7 +444,8 @@ export function soilForecast(series, depth, model, ens, { horizon = 14, draws = 
     from: start,
     last_obs_c: S[T],
     trajectories: paths.length,
-    days: summarise(paths, days.map((d) => d.date), thresholds),
+    spread_scale: r2(scale, 2),
+    days: summarise(scaleSpread(paths, scale), days.map((d) => d.date), thresholds),
   };
 }
 
@@ -441,7 +454,7 @@ export function soilForecast(series, depth, model, ens, { horizon = 14, draws = 
  * today's value carried forward with the day-to-day changes of the latest 30 days, resampled in
  * blocks so that runs of cooling or warming days stay together.
  */
-export function persistenceForecast(series, depth, { horizon = 14, n = 204, seed = 7, thresholds = [-5, 0] } = {}) {
+export function persistenceForecast(series, depth, { horizon = 14, n = 204, seed = 7, thresholds = [-5, 0], scale = 1 } = {}) {
   const S = series.soil[depth];
   const T = lastSoil(series, depth);
   if (T < 0) return null;
@@ -471,7 +484,8 @@ export function persistenceForecast(series, depth, { horizon = 14, n = 204, seed
     from: start,
     last_obs_c: S[T],
     trajectories: n,
-    days: summarise(paths, forecastDays(start, horizon), thresholds),
+    spread_scale: r2(scale, 2),
+    days: summarise(scaleSpread(paths, scale), forecastDays(start, horizon), thresholds),
   };
 }
 
@@ -809,8 +823,8 @@ export function sunContext(lat, lon, todayYmd) {
  * All decision tools for one station.
  * @param {{st:object, record:object, live?:object, ensJ?:object, snowJ?:object, now?:number}} a
  */
-export function stationDecisions({ st, record, live = null, ensJ = null, snowJ = null, now = Date.now() }) {
-  const series = dailySeries(record);
+export function stationDecisions({ st, record, live = null, ensJ = null, snowJ = null, now = Date.now(), masks = [], calibration = {} }) {
+  const series = maskSeries(dailySeries(record), masks);
   const ens = ensembleMembers(ensJ);
   const bc = ens && series ? biasCorrect(ens, series) : null;
   const models = {};
@@ -818,8 +832,9 @@ export function stationDecisions({ st, record, live = null, ensJ = null, snowJ =
   for (const depth of series?.depths || []) {
     const m = selectSoilModel(series, depth);
     models[depth] = m;
-    const learned = m.ok && m.beats_persistence !== false && bc ? soilForecast(series, depth, m, bc.ens) : null;
-    const fc = learned || persistenceForecast(series, depth);
+    const scale = calibration[depth]?.scale ?? 1;
+    const learned = m.ok && m.beats_persistence !== false && bc ? soilForecast(series, depth, m, bc.ens, { scale }) : null;
+    const fc = learned || persistenceForecast(series, depth, { scale });
     soil.push({
       depth_cm: depth,
       zero_curtain: curtainAtEnd(series, depth),
@@ -851,7 +866,7 @@ export function stationDecisions({ st, record, live = null, ensJ = null, snowJ =
   const todayYmd = new Date(now - 9 * 3600000).toISOString().slice(0, 10);
   const battery = batteryOutlook(record.battery, { now, sun: sunContext(st.lat, st.lon, todayYmd) });
   const checks = sensorChecks(record, st, { now, models });
-  return {
+  const out = {
     priority: maintenancePriority(live, battery, checks),
     battery,
     access,
@@ -861,8 +876,43 @@ export function stationDecisions({ st, record, live = null, ensJ = null, snowJ =
       ? { source: "ECMWF IFS 0.25° ensemble via Open-Meteo", url: ensJ.url || null, fetched: ensJ.fetched || null, members: bc.ens.members.length, bias_c: bc.bias_c, overlap_days: bc.overlap_days }
       : null,
     snow: snowJ ? { cm: r2(snowCm, 0), time: snowJ.time || null, url: snowJ.url || null, fetched: snowJ.fetched || null } : null,
+    masked_days: masks.length ? countMasked(masks) : 0,
   };
+  // for the learning step (worker/learn.js); not written to decisions.json
+  Object.defineProperty(out, "models", { value: models, enumerable: false });
+  Object.defineProperty(out, "series", { value: series, enumerable: false });
+  return out;
 }
+
+/**
+ * Leave sensor faults an expert has confirmed out of the daily series the models learn from: every
+ * day a masked event touches loses that sensor's daily mean, minimum and maximum.
+ * @param {{key:string, depth_cm:number|null, days:string[]}[]} masks
+ */
+export function maskSeries(series, masks = []) {
+  if (!series || !masks.length) return series;
+  const out = { ...series, air: [...series.air], soil: {}, soilMin: {}, soilMax: {} };
+  for (const d of series.depths) {
+    out.soil[d] = [...series.soil[d]];
+    out.soilMin[d] = [...series.soilMin[d]];
+    out.soilMax[d] = [...series.soilMax[d]];
+  }
+  const at = new Map(series.dates.map((d, i) => [d, i]));
+  for (const m of masks) {
+    for (const day of m.days || []) {
+      const i = at.get(day);
+      if (i == null) continue;
+      if (m.key === "air") out.air[i] = null;
+      else if (m.depth_cm != null && out.soil[m.depth_cm]) {
+        out.soil[m.depth_cm][i] = null;
+        out.soilMin[m.depth_cm][i] = null;
+        out.soilMax[m.depth_cm][i] = null;
+      }
+    }
+  }
+  return out;
+}
+const countMasked = (masks) => new Set(masks.flatMap((m) => (m.days || []).map((d) => `${m.key}/${d}`))).size;
 
 /** One log line for the Actions log. */
 export function summaryLine(id, d) {

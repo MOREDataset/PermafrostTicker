@@ -63,3 +63,26 @@ test("chances never read 0% or 100%", () => {
   assert.equal(chance(0.88), "90%");
   assert.equal(chance(null), "–");
 });
+
+test("glance tiles say a lot in few words, and flag a silent station", async () => {
+  const { glanceTiles } = await import("../web/src/lib/decision-text.js");
+  const st = { soil_channels: [{ depth_cm: 0 }, { depth_cm: 15 }, { depth_cm: 30 }] };
+  const d = {
+    battery: { status: "declining", slope_v_per_day: -0.025, latest_v: 11.9, to_cutoff: { days: 9, range: [7, 12], date: "2026-12-26" }, thresholds: { warn_v: 12.2, cutoff_v: 11 } },
+    soil: [{ depth_cm: 30, zero_curtain: null, forecast: { method: "learned", from: "2026-12-16", last_obs_c: -2.1, days: [{ date: "2026-12-30", p10: -4.0, p50: -3.2, p90: -2.6 }] } }],
+    access: { criteria: { soil_c: -5, depth_cm: 30, snow_cm: 23, area: "foothills" }, applies: true, soil: { available: true, latest_c: -2.1, met: false }, snow: { model_cm: 18, met: false }, both_met: false },
+  };
+  const tiles = glanceTiles(st, d, { batt_v: 11.9, age_min: 30, soil_c: { 0: -6, 15: -3, 30: -2.1 } });
+  const by = Object.fromEntries(tiles.map((t) => [t.key, t]));
+  assert.equal(by.power.level, "act");
+  assert.match(by.power.sub, /11 V in about 9 days/);
+  assert.equal(by.ground.value, "Frozen to 30 cm");
+  assert.equal(by.outlook.value, "−3.2 °C by 30 Dec");
+  assert.equal(by.access.value, "Not yet");
+  assert.match(by.access.sub, /needs −5 °C/);
+  const silent = glanceTiles(st, d, { batt_v: 11.05, age_min: 50 * 60, soil_c: { 0: -0.2, 15: -0.1, 30: 0.1 } });
+  assert.equal(silent[0].level, "act");
+  assert.match(silent[0].sub, /silent for 2\.1 days/);
+  assert.equal(silent[1].value, "Near 0 °C");
+  assert.equal(silent[1].label, "Ground (last record)");
+});

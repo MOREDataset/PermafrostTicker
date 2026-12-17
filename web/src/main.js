@@ -1,4 +1,5 @@
 import "cesium/Build/Cesium/Widgets/widgets.css";
+import "./shared.css";
 import "./style.css";
 import { ScreenSpaceEventHandler, ScreenSpaceEventType, Cartographic, Math as CesiumMath, JulianDate, defined, PointPrimitive, Label } from "cesium";
 import { createGlobe, idleSpin, setBase, addGraticule, ARCTIC_VIEW } from "./globe.js";

@@ -11,15 +11,18 @@
 //   <ID>_era5soil.json     ERA5-Land soil temperature and snow depth, last 3 years (site report)
 //   decisions.json         decision tools for every station: learned ground-temperature forecast from the
 //                          ECMWF ensemble, winter-access indicator, battery outlook, sensor checks, priority
+//   learning.json          active learning: how past outlooks verified, the fault model, questions for experts
+//   forecast_archive.json  every outlook issued (rolling 120 days), also kept in .era5-cache/
 // The ERA5 downloads are kept between runs in .era5-cache/ (restored by actions/cache): the history
 // once a year, the current year every 6 hours and the soil series daily, to stay well inside
 // Open-Meteo's free limits (one call counted per two weeks of data).
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, renameSync, rmSync } from "node:fs";
 import { latest, fetchTle, readFullTable, STATION_BASE } from "../worker/data.js";
 import { buildRecord, recordCsv, loggerMs } from "../worker/record.js";
 import { SATELLITES } from "../web/src/satellite-catalog.js";
 import { historyUrl, soilUrl, packClimate, mergeClimate, fetchRecent } from "../web/src/lib/era5.js";
 import * as D from "../worker/decide.js";
+import * as L from "../worker/learn.js";
 
 const out = new URL("../dist/data/live/", import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -117,13 +120,21 @@ async function attempt(label, fn) {
   return false;
 }
 const year = new Date().getUTCFullYear();
-const files = (st) => ({
-  hist: new URL(`${st.id}_hist_${year}.json`, CACHE),
-  rec: new URL(`${st.id}_recent.json`, CACHE),
-  soil: new URL(`${st.id}_soil.json`, CACHE),
-  ens: new URL(`${st.id}_ens.json`, CACHE),
-  snow: new URL(`${st.id}_snow.json`, CACHE),
-});
+// Downloads are named after the station and its position, so a station whose position changes gets
+// fresh ones. Older files carried the station id only and were made at the listed position: they are
+// renamed where the position has not changed and dropped where it has.
+const tag = (st) => `${st.id}_${st.lat.toFixed(4)}_${st.lon.toFixed(4)}`;
+const names = (st) => ({ hist: `hist_${year}`, rec: "recent", soil: "soil", ens: "ens", snow: "snow" });
+const files = (st) => Object.fromEntries(Object.entries(names(st)).map(([k, n]) => [k, new URL(`${tag(st)}_${n}.json`, CACHE)]));
+for (const st of stations) {
+  for (const [k, n] of Object.entries(names(st))) {
+    const old = new URL(`${st.id}_${n}.json`, CACHE);
+    if (!existsSync(old)) continue;
+    if (!st.position?.listed && !existsSync(files(st)[k])) renameSync(old, files(st)[k]);
+    else rmSync(old);
+    console.log(`${st.id}: cache ${n} ${st.position?.listed ? "dropped (position changed)" : "renamed"}`);
+  }
+}
 // the decision tools' forecast input: the 51-member ECMWF ensemble (daily mean air temperature,
 // 15 days ahead and 10 days back for the bias against the station; about 5 calls) every 3 hours,
 // and the model snow depth now every hour
@@ -192,17 +203,83 @@ const readJson = (file) => {
     return null;
   }
 };
+// ---------------------------------------------------------------- active learning, part 1: what is known
+// the forecast archive: from the cache, or else from the published site (the cache can be evicted)
+const REPO = process.env.GITHUB_REPOSITORY || "MOREDataset/PermafrostTicker";
+const REPO_URL = `https://github.com/${REPO}`;
+const SITE_URL = `https://${REPO.split("/")[0].toLowerCase()}.github.io/${REPO.split("/")[1]}/`;
+const archiveFile = new URL("forecast_archive.json", CACHE);
+let archive = readJson(archiveFile);
+if (!archive) {
+  try {
+    const r = await fetch(`${SITE_URL}data/live/forecast_archive.json`, { signal: AbortSignal.timeout(20_000) });
+    if (r.ok) archive = await r.json();
+    console.log(`Forecast archive: restored from the site (${archive?.forecasts?.length ?? 0} outlooks)`);
+  } catch (e) {
+    console.warn(`Forecast archive: none in the cache and none on the site (${e.message}); starting a new one`);
+  }
+}
+archive ||= L.newArchive(written.slice(0, 10));
+// expert answers: GitHub issues titled [QC label] by repository members (needs issues: read)
+let labels = new Map();
+let labelNote = "no GITHUB_TOKEN: answers not read";
+if (process.env.GITHUB_TOKEN) {
+  try {
+    const issues = [];
+    for (let page = 1; page <= 5; page++) {
+      const r = await fetch(`https://api.github.com/repos/${REPO}/issues?state=all&per_page=100&page=${page}`, {
+        headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const batch = await r.json();
+      issues.push(...batch);
+      if (batch.length < 100) break;
+    }
+    labels = L.parseLabels(issues);
+    labelNote = `${labels.size} answer${labels.size === 1 ? "" : "s"} from ${issues.length} issues`;
+  } catch (e) {
+    labelNote = `answers not read (${e.message})`;
+  }
+}
+console.log(`Expert answers: ${labelNote}`);
+
+// ---------------------------------------------------------------- decisions, with what was learned
 const decisions = { written, method: D.METHOD, stations: {} };
+const eventsBy = {};
+const verification = {};
+const masksBy = {};
 for (const st of stations) {
   const record = records.get(st.id);
   if (!record) continue;
   try {
     const f = files(st);
-    const out = D.stationDecisions({ st, record, live: live.find((x) => x.id === st.id), ensJ: readJson(f.ens), snowJ: readJson(f.snow) });
+    const events = L.detectEvents(st.id, record);
+    const masks = L.faultMasks(st.id, events, labels);
+    const ver = L.verifyForecasts(archive, st.id, D.dailySeries(record));
+    const calibration = Object.fromEntries(ver.depths.map((d) => [d.depth_cm, d.calibration]));
+    const out = D.stationDecisions({ st, record, live: live.find((x) => x.id === st.id), ensJ: readJson(f.ens), snowJ: readJson(f.snow), masks, calibration });
     decisions.stations[st.id] = out;
+    eventsBy[st.id] = [...events, ...L.detectDepartures(st.id, out.series, out.models)];
+    verification[st.id] = ver;
+    masksBy[st.id] = masks;
+    archive = L.archiveForecasts(archive, st.id, out.soil, written);
     console.log(D.summaryLine(st.id, out));
+    console.log(`${st.id} learning: ${eventsBy[st.id].length} events, ${masks.length} answered faults masked, ${ver.all.n_scored} outlook days scored` + `${ver.depths.some((d) => d.calibration.applied) ? `, ranges recalibrated (${ver.depths.map((d) => `${d.depth_cm} cm ×${d.calibration.scale}`).join(", ")})` : ""}`);
   } catch (e) {
     console.warn(`${st.id}: decision tools failed: ${e.stack || e.message}`);
   }
 }
 writeFileSync(new URL("decisions.json", out), JSON.stringify(decisions));
+
+// ---------------------------------------------------------------- active learning, part 2: what to ask
+try {
+  const learning = L.learningReport({ stations, records, decisions, eventsBy, verification, masksBy, labels, labelNote, archive, repoUrl: REPO_URL, siteUrl: SITE_URL, written });
+  writeFileSync(new URL("learning.json", out), JSON.stringify(learning));
+  writeFileSync(archiveFile, JSON.stringify(archive));
+  writeFileSync(new URL("forecast_archive.json", out), JSON.stringify(archive));
+  const n = learning.network;
+  console.log(`Learning: ${n.events} events, ${n.questions} questions, ${learning.model.answers_used} answers used; archive ${n.outlooks_archived} outlooks since ${n.archive_started}`);
+} catch (e) {
+  console.warn(`Learning step failed: ${e.stack || e.message}`);
+}

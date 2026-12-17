@@ -7,6 +7,7 @@ import { timeChart, profileChart, attachHover } from "../lib/svgchart.js";
 import { degreeDays, nFactor, zeroDepth, zeroCurtains } from "../lib/frozen.js";
 import { esc, fmt, fmtInt, block, failed, addSource, report, download, toCsv, inOffset, dayTime } from "./util.js";
 import { brief } from "./brief.js";
+import { distanceKm, bearing, compass } from "../lib/coords.js";
 
 const AKST = -9;
 const ago = (min) => (min == null ? "–" : min < 90 ? `${min} min ago` : min < 48 * 60 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} days ago`);
@@ -34,6 +35,8 @@ export async function stationSection(root, ctx) {
   const profBox = block(root, "Ground temperature profile", ["obs", "calc"]);
   const seasonBox = block(root, "This freezing season so far", ["obs", "calc"]);
   const battBox = block(root, "Power", ["obs"], { wide: true });
+  const posBox = block(root, "Position and how it was checked", ["obs", "map"], { wide: true, id: "position" });
+  position(posBox, st);
   const metaBox = block(root, "Station metadata and data access", [], { wide: true });
   metadata(metaBox, st);
 
@@ -209,12 +212,31 @@ export async function stationSection(root, ctx) {
   });
 }
 
+const POS_STATUS = { listed: "station list", proposed: "proposed from the field GPS", approximate: "approximate" };
+
+/** Where the station stands, where that comes from, and the evidence when the sources disagree. */
+function position(box, st) {
+  const p = st.position || { status: "listed", source: "Station list", evidence: [] };
+  const L = p.listed;
+  const km = L ? distanceKm(L.lat, L.lon, st.lat, st.lon) : null;
+  report.sections.position = { used: { lat: st.lat, lon: st.lon, elev_ft: st.elev_ft }, status: p.status, source: p.source, elevation_source: p.elev_source, listed: L || null, evidence: p.evidence || [] };
+  box.innerHTML = `<div class="pos ${esc(p.status)}">
+    <dl class="kv wide">
+      <dt>Used on this site</dt><dd><span class="mono">${st.lat.toFixed(5)}, ${st.lon.toFixed(5)}</span> · ${fmtInt(st.elev_ft)} ft (${fmtInt(st.elev_ft * 0.3048)} m) · <span class="pos-status s-${esc(p.status)}">${esc(POS_STATUS[p.status] || p.status)}</span></dd>
+      <dt>Source</dt><dd>${esc(p.source)}${p.elev_source ? `; elevation: ${esc(p.elev_source)}` : ""}</dd>
+      ${L ? `<dt>Station list</dt><dd><span class="mono">${L.lat.toFixed(6)}, ${L.lon.toFixed(6)}</span> · ${fmtInt(L.elev_ft)} ft · ${km.toFixed(1)} km ${compass(bearing(st.lat, st.lon, L.lat, L.lon))} of the position used</dd>` : ""}
+    </dl>
+    ${(p.evidence || []).length ? `<h4 class="sub">${L ? "Why the field GPS is proposed" : "What is known"}</h4><ul class="evidence">${p.evidence.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
+    ${L ? `<p class="note">Checked on 17 Dec 2026 against the camera GPS of the field photos, USGS 3DEP elevation and OpenStreetMap roads. The picture at the top of the page shows both positions (<b>Position check</b>). A GPS fix at the mast, or the installation record, settles it.</p>` : ""}
+  </div>`;
+}
+
 function metadata(box, st) {
   const sensors = st.soil_channels.map((c) => `channel ${c.channel} at ${c.depth_cm} cm`).join(", ");
   box.innerHTML = `<dl class="kv wide">
     <dt>Station</dt><dd>${esc(st.id)}, ${esc(st.name)}</dd>
     <dt>Region</dt><dd>${esc(st.region)}</dd>
-    <dt>Position (station list)</dt><dd>${st.lat}, ${st.lon} · ${fmtInt(st.elev_ft)} ft${st.location_note ? ` · <span class="flagtext">${esc(st.location_note)}</span>` : ""}</dd>
+    <dt>Position</dt><dd>${st.lat}, ${st.lon} · ${fmtInt(st.elev_ft)} ft (${esc(POS_STATUS[st.position?.status] || "station list")}; <a href="#position">how it was checked</a>)</dd>
     <dt>Soil temperature sensors</dt><dd>${esc(sensors)}${st.depth_unverified ? ` · <span class="flagtext">unverified: ${esc(st.depth_unverified)}</span>` : ""}</dd>
     <dt>Other sensors</dt><dd>Air temperature (2 sensors; the primary is shown), relative humidity, dew point. Wind, snow depth, rain and soil water are not reporting yet and are hidden.</dd>
     <dt>Logger and link</dt><dd>Campbell Scientific CR1000X, ${esc(st.connectivity)}; files uploaded about hourly</dd>
