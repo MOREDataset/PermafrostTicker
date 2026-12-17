@@ -347,9 +347,9 @@ async function columnBrief(st) {
   const p = PRIORITY[d.priority.level];
   const l = liveFor(st.id);
   const head = headlineSoil(d.soil);
-  const ground = l?.soil_c ? groundNowText(st, l.soil_c) : null;
+  const ground = l?.soil_c ? groundNowText(st, l.soil_c, l?.age_min ?? null) : null;
   const items = [
-    ["Power", batteryText(d.battery, l?.batt_v ?? null, l?.age_min ?? null)],
+    ["Power", batteryText(d.battery, l?.batt_v ?? null, l?.age_min ?? null, st.id)],
     ["Ground now", ground],
     ["Next two weeks", head ? soilOutlookText(head) : null],
     ["Winter access", d.access?.soil?.available ? accessText(d.access) : null],
