@@ -94,6 +94,9 @@ const closeBanner = (page) => page.click("#banner-close").catch(() => {});
   await page.click('#net-list button[data-id="DBNF22"]');
   await page.waitForSelector("#column:not([hidden])");
   await page.waitForTimeout(4000);
+  // a station's layers start folded under its vital signs: open the subsurface layer first
+  await page.$eval("#st-subsurface", (d) => (d.open = true)).catch(() => {});
+  await page.waitForTimeout(300);
   const ice = await page.$('input[data-layer="ground_ice"]');
   if (ice) {
     await ice.scrollIntoViewIfNeeded();
@@ -133,7 +136,14 @@ for (const id of ["DBNF22", "DYTF20", "DBSF10"]) {
   await shot(page, `report-${id}-top`);
   texts[`report-${id}`] = {};
   for (const sec of SECTIONS) texts[`report-${id}`][sec] = await text(page, `#${sec}`);
+  texts[`report-${id}`].vitals = await text(page, "#vitals");
+  texts[`report-${id}`].status = await text(page, "#hero-status");
+  const vit = await page.$("#vitals");
+  if (vit) await vit.screenshot({ path: join(OUT, `report-${id}-vitals.jpg`), type: "jpeg", quality: 86 });
   if (id === "DBNF22") {
+    // sections after Decision support start folded: open them for their own screenshots
+    await page.$$eval("details.sec", (els) => els.forEach((d) => (d.open = true)));
+    await page.waitForTimeout(1500);
     // one screen per section, heading at the top; the decision section also as a whole
     for (const sec of SECTIONS.slice(1)) {
       await page.$eval(`#${sec}`, (e) => e.scrollIntoView({ block: "start" })); // honours the sticky header's scroll margin
