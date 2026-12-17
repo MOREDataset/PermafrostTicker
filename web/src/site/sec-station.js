@@ -43,7 +43,7 @@ export async function stationSection(root, ctx) {
       const l = all.find((x) => x.id === st.id);
       if (!l) throw new Error("no live values");
       const soil = st.soil_channels
-        .map((c) => `<div class="kpi"><div class="v" style="color:${DEPTH_COLOURS[c.depth_cm]}">${fmt(l.soil_c?.[c.depth_cm], 2, " °C")}</div><div class="k">soil ${c.depth_cm} cm</div></div>`)
+        .map((c) => `<div class="kpi"><div class="v">${fmt(l.soil_c?.[c.depth_cm], 2, " °C")}</div><div class="k"><i class="sw" style="background:${DEPTH_COLOURS[c.depth_cm]}" aria-hidden="true"></i>soil ${c.depth_cm} cm</div></div>`)
         .join("");
       const snap = snapshotTime();
       now.innerHTML = `<div class="kpis">
