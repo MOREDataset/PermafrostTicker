@@ -35,6 +35,8 @@ jobs:
         env:
           VITE_STATIC: "1"
           VITE_BASE: /${{ github.event.repository.name }}/
+      - name: Cut the map layers into small tiles for point look-ups in site reports
+        run: node scripts/tile-layers.mjs web/public/layers dist/layers/tiles
       # ERA5 downloads for the stations are kept between runs (history yearly, current year every 6 h)
       - name: Restore the ERA5 cache
         uses: actions/cache/restore@v4

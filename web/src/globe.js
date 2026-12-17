@@ -91,8 +91,13 @@ export function createGlobe(container) {
     fullscreenButton: false,
     infoBox: false,
     selectionIndicator: false,
-    requestRenderMode: false,
+    // Draw only when something changes (the clock, the camera, a tile): with motion paused the globe
+    // stops using the GPU, which matters on field laptops running on battery.
+    requestRenderMode: true,
+    maximumRenderTimeChange: 0,
   });
+  // 30 frames a second is smooth enough for slow satellites and halves the GPU work of 60 Hz screens.
+  viewer.targetFrameRate = 30;
   // A dark ocean shows through while tiles load or if a tile server is down.
   viewer.scene.globe.baseColor = Color.fromCssColorString("#0b1d3a");
   viewer.scene.globe.enableLighting = false;
@@ -179,17 +184,30 @@ export function addGraticule(viewer) {
   return ds;
 }
 
-/** Slowly turn the globe around the pole until the user touches it. */
-export function idleSpin(viewer) {
-  let spinning = true;
+/**
+ * Slowly turn the globe around the pole until the user touches it. `enabled` is false when the
+ * user paused motion or asked the system for reduced motion; then start() does nothing.
+ */
+export function idleSpin(viewer, { enabled = true } = {}) {
+  let allowed = enabled;
+  let spinning = enabled;
   const stop = () => (spinning = false);
   const canvas = viewer.scene.canvas;
   for (const ev of ["pointerdown", "wheel", "touchstart"]) canvas.addEventListener(ev, stop, { passive: true });
   viewer.scene.preRender.addEventListener(() => {
-    if (spinning) viewer.camera.rotate(Cartesian3.UNIT_Z, -0.0006);
+    if (!spinning) return;
+    viewer.camera.rotate(Cartesian3.UNIT_Z, -0.0006);
+    viewer.scene.requestRender(); // keep drawing while the camera turns
   });
   return {
-    start: () => (spinning = true),
+    start: () => {
+      spinning = allowed;
+      viewer.scene.requestRender();
+    },
     stop,
+    allow: (on) => {
+      allowed = on;
+      if (!on) spinning = false;
+    },
   };
 }
