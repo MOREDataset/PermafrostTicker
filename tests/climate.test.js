@@ -58,5 +58,5 @@ test("indices of a sinusoidal climate match the analytic values", () => {
   assert.equal(c.current.comparedWith, 30);
   assert.ok(c.current.fddToDate > 0);
   // the freezing season starts in autumn
-  assert.match(c.freezing.meanOnset, /^(Sep|Oct)/);
+  assert.match(c.freezing.meanOnset, /^\d{1,2} (Sep|Oct)$/); // day-month, as everywhere on the site
 });

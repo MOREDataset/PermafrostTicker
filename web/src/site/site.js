@@ -5,7 +5,7 @@ import { initAuth, signedIn, login } from "../auth.js";
 import { asset, STATIC, getLive } from "../data.js";
 import { formatDD, formatSigned, formatDMS, toUTM, formatUTM, toMGRS, distanceKm, bearing, compass } from "../lib/coords.js";
 import { sunDay, polarPeriods } from "../lib/sun.js";
-import { esc, fmt, fmtInt, $, getJSON, addSource, report, onSources, copy, download, inOffset } from "./util.js";
+import { esc, fmt, fmtInt, $, getJSON, addSource, report, onSources, copy, download, inOffset, dmy } from "./util.js";
 import { inAlaskaBox } from "./geo.js";
 import { stationSection } from "./sec-station.js";
 import { climateSection } from "./sec-climate.js";
@@ -172,7 +172,7 @@ function daylight(lat, lon, alaska) {
   const localDay = new Date(Date.now() + (lon / 15) * 3600000).toISOString().slice(0, 10);
   const s = sunDay(localDay, lat, lon);
   const p = polarPeriods(localDay, lat, lon);
-  const fmtD = (ymd) => new Date(ymd + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const fmtD = (ymd) => dmy(ymd);
   const tz = alaska ? [-9, "AKST"] : [0, "UTC"];
   const t = (d) => inOffset(d, tz[0], tz[1]).slice(11);
   const today =

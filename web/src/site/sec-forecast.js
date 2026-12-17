@@ -1,7 +1,7 @@
 // Field forecast for the next 7 days: temperature, wind chill, wind, snow and daylight, for planning
 // station visits and surveys.
 import { timeChart, attachHover } from "../lib/svgchart.js";
-import { esc, fmt, block, failed, getJSON, addSource, report } from "./util.js";
+import { esc, fmt, block, failed, getJSON, addSource, report, dmy } from "./util.js";
 import { compass } from "../lib/coords.js";
 import { brief, briefSkip } from "./brief.js";
 
@@ -32,7 +32,7 @@ export async function forecastSection(root, ctx) {
   const h = j.hourly;
   const hx = h.time.map((t) => Date.parse(t + "Z") - offsetMs);
   const nowIdx = hx.reduce((best, t, i) => (Math.abs(t - Date.now()) < Math.abs(hx[best] - Date.now()) ? i : best), 0);
-  const day = (s) => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  const day = (s) => dmy(s, { year: false, weekday: true });
   const cold = (v) => (v != null && v <= -40 ? ' class="hot"' : v != null && v <= -28 ? ' class="warm"' : "");
   const windy = (v) => (v != null && v >= 60 ? ' class="hot"' : v != null && v >= 40 ? ' class="warm"' : "");
   tableBox.innerHTML = `<div class="scroll"><table class="data"><thead><tr><th>Day (${esc(tzName)})</th><th>Min / max °C</th><th>Feels like, min</th><th>Wind max / gusts km/h</th><th>Snowfall cm</th><th>Precip. mm</th><th>Daylight</th></tr></thead><tbody>
