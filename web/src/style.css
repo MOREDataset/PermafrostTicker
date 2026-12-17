@@ -21,6 +21,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
 #globe { position: absolute; inset: 0; }
 .cesium-viewer-bottom { left: 8px; right: auto; }
 .cesium-widget-credits { font-size: 10px; opacity: 0.75; }
+/* The Cesium ion logo is for sites that use Cesium ion; this one does not (CesiumJS is credited in About).
+   The data attributions stay. */
+.cesium-credit-logoContainer { display: none !important; }
 
 button, select { font: inherit; color: inherit; }
 button { cursor: pointer; }

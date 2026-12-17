@@ -146,3 +146,18 @@ export function inOffset(date, offsetH, label) {
   const d = new Date(new Date(date).getTime() + offsetH * 3600000);
   return `${d.toISOString().slice(0, 16).replace("T", " ")} ${label}`;
 }
+
+// Dates in sentences read day-month-year everywhere ("5 Dec 2026", "Thu 17 Dec"), as in military
+// and international use; ISO timestamps stay in tables and files.
+export const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** "2026-12-05" as "5 Dec 2026" (or "5 Dec" without the year, "Sat 5 Dec" with the weekday). */
+export function dmy(ymd, { year = true, weekday = false } = {}) {
+  const d = new Date(`${ymd.slice(0, 10)}T12:00:00Z`);
+  return `${weekday ? `${WD[d.getUTCDay()]} ` : ""}${d.getUTCDate()} ${MON[d.getUTCMonth()]}${year ? ` ${d.getUTCFullYear()}` : ""}`;
+}
+/** A moment as "17 Dec 08:00 AKST" in a fixed UTC offset. */
+export function dayTime(date, offsetH, label) {
+  const iso = inOffset(date, offsetH, label);
+  return `${dmy(iso.slice(0, 10), { year: false })} ${iso.slice(11)}`;
+}

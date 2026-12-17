@@ -136,7 +136,7 @@ for (const id of ["DBNF22", "DYTF20", "DBSF10"]) {
   if (id === "DBNF22") {
     // one screen per section, heading at the top; the decision section also as a whole
     for (const sec of SECTIONS.slice(1)) {
-      await page.$eval(`#${sec}`, (e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 12));
+      await page.$eval(`#${sec}`, (e) => e.scrollIntoView({ block: "start" })); // honours the sticky header's scroll margin
       await page.waitForTimeout(800);
       await shot(page, `report-${id}-${sec}`);
     }
@@ -165,7 +165,7 @@ for (const id of ["DBNF22", "DYTF20", "DBSF10"]) {
   await page.goto(`${SITE}site.html?station=DYTF20`);
   await reportSettled(page);
   await shot(page, "phone-field-report");
-  await page.$eval("#brief", (e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 8));
+  await page.$eval("#brief", (e) => e.scrollIntoView({ block: "start" }));
   await page.waitForTimeout(600);
   await shot(page, "phone-field-brief");
   await page.context().close();

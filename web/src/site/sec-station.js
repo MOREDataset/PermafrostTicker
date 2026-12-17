@@ -5,7 +5,7 @@ import { QC } from "../../../worker/toa5.js";
 import { DEPTH_COLOURS } from "../lib/palette.js";
 import { timeChart, profileChart, attachHover } from "../lib/svgchart.js";
 import { degreeDays, nFactor, zeroDepth, zeroCurtains } from "../lib/frozen.js";
-import { esc, fmt, fmtInt, block, failed, addSource, report, download, toCsv, inOffset } from "./util.js";
+import { esc, fmt, fmtInt, block, failed, addSource, report, download, toCsv, inOffset, dayTime } from "./util.js";
 import { brief } from "./brief.js";
 
 const AKST = -9;
@@ -57,7 +57,7 @@ export async function stationSection(root, ctx) {
       report.sections.station = { ...(report.sections.station || {}), id: st.id, latest: l };
       brief("status", {
         level: l.health === "green" ? "ok" : l.health === "orange" ? "watch" : "act",
-        text: `${l.health_reason[0].toUpperCase()}${l.health_reason.slice(1)}; last record ${l.time ? inOffset(l.time, AKST, "AKST") : "–"} (${ago(l.age_min)}), air ${fmt(l.air_c, 1, " °C")}.`,
+        text: `${l.health_reason[0].toUpperCase()}${l.health_reason.slice(1)}; last record ${l.time ? dayTime(l.time, AKST, "AKST") : "–"} (${ago(l.age_min)}), air ${fmt(l.air_c, 1, " °C")}.`,
         href: "#station",
       });
     })

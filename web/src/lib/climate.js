@@ -264,5 +264,5 @@ function meanDayOfSeason(dates, startMonth) {
   if (!offs.length) return null;
   const k = Math.round(mean(offs));
   const ref = new Date(Date.UTC(2001, startMonth - 1, 1 + k)); // a non-leap reference year
-  return ref.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return `${ref.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][ref.getUTCMonth()]}`; // "16 Sep"
 }

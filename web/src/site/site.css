@@ -72,6 +72,8 @@ button.copy:hover { color: var(--ink); }
 .toc-group:first-child { margin-left: 0; }
 
 .sec { scroll-margin-top: 110px; position: relative; overflow: hidden; }
+/* every in-page link target clears the sticky header and contents bar */
+.brief, .block[id] { scroll-margin-top: 110px; }
 .sec h2 { margin: 0 0 10px; font-size: 19px; display: flex; gap: 8px; align-items: center; }
 .sec::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
 .sec.orbital::before { background: #9db7ff; }
