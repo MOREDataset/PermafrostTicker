@@ -594,6 +594,9 @@ export function batteryOutlook(battery, { now = Date.now(), days = 14, sun = nul
     out.status = ts.slope >= 0 ? "stable or charging" : "no clear decline";
     out.days_to_warn = null;
     out.days_to_cutoff = null;
+    // no decline, but the level still counts: a steady battery at 11.2 V is nearly empty
+    if (level <= BATTERY.warn_v) out.to_warn = { days: 0, range: [0, 0], date: null, already: true };
+    if (level <= BATTERY.cutoff_v) out.to_cutoff = { days: 0, range: [0, 0], date: null, already: true };
     return out;
   }
   out.status = "declining";
@@ -758,6 +761,8 @@ function checkLabel(c) {
   );
 }
 const RANK = { critical: 3, high: 2, medium: 1, low: 0 };
+/** The lower of the latest reading and the trend level now, in volts (Infinity when unknown). */
+const lowNow = (b) => Math.min(...[b?.latest_v, b?.trend_now_v].filter((v) => v != null && Number.isFinite(v)));
 /** Combine status, battery outlook and checks into one maintenance priority with reasons. */
 export function maintenancePriority(live, battery, checks) {
   const reasons = [];
@@ -777,6 +782,7 @@ export function maintenancePriority(live, battery, checks) {
   } else if (cut?.already) raise("critical", `battery at or below ${BATTERY.cutoff_v} V`);
   else if (cut?.days != null && cut.days <= 14) raise("critical", `battery trend reaches ${BATTERY.cutoff_v} V in about ${cut.days} days`);
   else if (cut?.days != null && cut.days <= 30) raise("high", `battery trend reaches ${BATTERY.cutoff_v} V in about ${cut.days} days`);
+  else if (lowNow(battery) <= BATTERY.cutoff_v + 0.3) raise("high", `battery at ${lowNow(battery).toFixed(2)} V, within 0.3 V of the ${BATTERY.cutoff_v} V at which a station went silent`);
   else if (battery?.to_warn?.already) raise("medium", `battery below ${BATTERY.warn_v} V`);
   else if (battery?.to_warn?.days != null && battery.to_warn.days <= 14) raise("medium", `battery trend falls below ${BATTERY.warn_v} V in about ${battery.to_warn.days} days`);
   const warns = (checks || []).filter((c) => c.level === "warn");
