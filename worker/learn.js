@@ -192,6 +192,10 @@ function voltsAt(battery, ms) {
 }
 
 const median = (a) => quantile([...a].sort((x, y) => x - y), 0.5);
+const sdOf = (a) => {
+  const m = mean(a);
+  return a.length > 1 ? Math.sqrt(a.reduce((t, x) => t + (x - m) ** 2, 0) / (a.length - 1)) : null;
+};
 /** Standard deviation from the median absolute deviation (robust to the faults it should find). */
 const robustSd = (a) => {
   if (a.length < 3) return null;
@@ -204,7 +208,7 @@ const robustSd = (a) => {
  * fitted as b0 x (the air's change this hour) + b1 x (the air's change the hour before), by least
  * squares over every hour after its first 3 days (changes over 5 °C left out as likely faults).
  * coupling = b0 + b1: the share of an air change the sensor feels within two hours (near 1 at a bare
- * surface, near 0 deep down or under snow). swing = its typical hourly change over the air's. noise_c
+ * surface, near 0 deep down or under snow). swing = the standard deviation of its hourly changes over the air's. noise_c
  * = the robust spread of what the air does not explain: the sensor's normal hour-to-hour noise.
  * @returns {Record<string, {n:number, b0:number, b1:number, coupling:number|null, swing:number|null, noise_c:number|null}>}
  */
@@ -241,13 +245,13 @@ export function airCoupling(record) {
     const det = s11 * s22 - s12 * s12;
     const b0 = det > 1e-9 ? (t1 * s22 - t2 * s12) / det : 0;
     const b1 = det > 1e-9 ? (t2 * s11 - t1 * s12) / det : 0;
-    const sa = robustSd(rows.map((r) => r[1]));
+    const sa = sdOf(rows.map((r) => r[1]));
     out[key] = {
       n: rows.length,
       b0: r2(b0, 3),
       b1: r2(b1, 3),
       coupling: r2(b0 + b1, 3),
-      swing: sa > 0 ? r2(robustSd(rows.map((r) => r[0])) / sa, 3) : null,
+      swing: sa > 0 ? r2(sdOf(rows.map((r) => r[0])) / sa, 3) : null,
       noise_c: r2(robustSd(rows.map(([ds, a0, a1]) => ds - b0 * a0 - b1 * a1)), 3),
     };
   }
@@ -266,11 +270,15 @@ export function sensorBehaviour(coupling) {
   const keys = Object.keys(coupling || {}).sort((a, b) => depthOf(a) - depthOf(b));
   const out = keys.map((key) => {
     const c = coupling[key];
-    return { key, depth_cm: depthOf(key), n_hours: c.n, coupling: c.coupling, swing: c.swing, noise_c: c.noise_c, surface_like: surfaceLike(c), notes: [] };
+    return { key, depth_cm: depthOf(key), n_hours: c.n, coupling: c.coupling, swing: c.swing, noise_c: c.noise_c, surface_like: surfaceLike(c), damped: false, notes: [] };
   });
   for (const s of out) {
     if (s.surface_like && s.depth_cm > 0)
       s.notes.push(`Follows the air like a surface sensor (hourly swings ${s.swing?.toFixed(2)} of the air's; ${Math.round(100 * Math.max(0, s.coupling ?? 0))}% of an air change felt within 2 hours). A sensor buried at ${s.depth_cm} cm should be damped: its depth, or whether it is exposed, needs checking.`);
+    if (s.depth_cm === 0 && s.coupling != null && s.coupling < 0.05 && s.n_hours >= 720) {
+      s.damped = true;
+      s.notes.push(`Barely follows the air for a sensor at 0 cm (${Math.round(100 * Math.max(0, s.coupling))}% of an air change within 2 hours over the whole record). Snow, moss or litter over it would do this; so would a sensor buried deeper than labelled.`);
+    }
     for (const t of out) {
       if (t.depth_cm >= s.depth_cm || s.swing == null || t.swing == null) continue;
       if (s.swing >= 0.1 && s.swing >= 2 * t.swing)

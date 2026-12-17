@@ -219,7 +219,7 @@ table.verify th .sw, table.sensors th .sw { display: inline-block; width: 10px; 
 table.sensors th[scope="row"] { white-space: nowrap; }
 ul.sensor-notes { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; display: grid; gap: 4px; max-width: 90ch; }
 .lv { font-weight: 700; font-size: 12px; white-space: nowrap; }
-.lv-act { color: #ff9b94; } .lv-watch { color: #ffc46b; } .lv-ok { color: #7ee19d; }
+.lv-act { color: #ff9b94; } .lv-watch { color: #ffc46b; } .lv-ok { color: #7ee19d; } .lv-info { color: var(--ink-2); }
 .how-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 .how-grid > div { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
 .how-grid h4.sub { margin-top: 0; color: var(--c-learn); }
