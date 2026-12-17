@@ -7,9 +7,13 @@ import { batteryColumn } from "./record.js";
 export const STATION_BASE = "https://gwscientific.com/remote/UND_DOT_RWIS/";
 const LOGGER_OFFSET = "-09:00"; // logger clocks run on Alaska Standard Time all year
 const INSTALL_CUTOFF = { DBSF27: "2026-10-11 00:00:00" }; // bench/installation data before this
-const STALE_MIN = 120;
+// One rule set for the whole site, the same as the visit priority (decide.js): files arrive about hourly,
+// so a record is late after 3 hours and the station silent after 6; the battery is low below 12.2 V and
+// close to the cutoff within 0.3 V of 11.0 V (DBSF10 went silent at 11.05 V).
+const LATE_MIN = 180;
+const SILENT_MIN = 360;
 const BATTERY_LOW_V = 12.2;
-const BATTERY_WARN_V = 12.4;
+const BATTERY_NEAR_CUTOFF_V = 11.3;
 const UA = "GEOTITAN-globe/0.1 (research dashboard)";
 
 // ---------------------------------------------------------------- small helpers
@@ -103,11 +107,16 @@ export async function readFullTable(station, table) {
 
 const iso = (ts) => (ts ? ts.replace(" ", "T") + LOGGER_OFFSET : null);
 
-export function health(ageMin, batt) {
-  if (ageMin == null) return ["red", "no data"];
-  if (ageMin > STALE_MIN) return ["red", `no new record for ${(ageMin / 60).toFixed(1)} h`];
-  if (batt != null && batt < BATTERY_LOW_V) return ["red", `battery low (${batt.toFixed(2)} V)`];
-  if (batt != null && batt < BATTERY_WARN_V) return ["orange", `battery getting low (${batt.toFixed(2)} V)`];
+/**
+ * Health colour and reason. `lagMin`: how old the last record was when the files were read (in the static
+ * build, when they were copied), so a late copy of the files does not turn every station red.
+ */
+export function health(lagMin, batt) {
+  if (lagMin == null) return ["red", "no data"];
+  if (lagMin > SILENT_MIN) return ["red", `no new record for ${(lagMin / 60).toFixed(1)} h`];
+  if (batt != null && batt <= BATTERY_NEAR_CUTOFF_V) return ["red", `battery ${batt.toFixed(2)} V, near the 11.0 V cutoff`];
+  if (lagMin > LATE_MIN) return ["orange", `last record ${(lagMin / 60).toFixed(1)} h old`];
+  if (batt != null && batt < BATTERY_LOW_V) return ["orange", `battery low (${batt.toFixed(2)} V)`];
   return ["green", "reporting normally"];
 }
 
@@ -120,6 +129,7 @@ export async function latest(st) {
     if (row) {
       out.time = iso(row.TIMESTAMP);
       out.age_min = Math.round((Date.now() - Date.parse(out.time)) / 60000);
+      out.lag_min = out.age_min; // read live: the age at reading time is the age now
       out.air_c = row.AirT_Primary_C ?? null;
       out.rh_pct = row.RH ?? null;
       out.soil_c = Object.fromEntries(st.soil_channels.map((c) => [c.depth_cm, row[`SoilT_${c.channel}_C`] ?? null]));
@@ -132,7 +142,7 @@ export async function latest(st) {
   } catch (e) {
     out.error = String(e.message || e);
   }
-  [out.health, out.health_reason] = health(out.age_min, out.batt_v);
+  [out.health, out.health_reason] = health(out.lag_min ?? null, out.batt_v);
   return out;
 }
 

@@ -24,6 +24,13 @@ const LABELS = {
 const items = new Map();
 let root = null;
 let expected = new Set();
+let covered = new Set(); // shown above the bottom line already (the station's status and next steps)
+
+/** Keys that the page shows above the bottom line: they move to the background notes, so nothing repeats. */
+export function briefCovered(keys) {
+  covered = new Set(keys);
+  render();
+}
 
 /** Start the list in `el`, waiting for the given keys. */
 export function briefInit(el, keys) {
@@ -63,8 +70,8 @@ function render() {
   // what needs attention first (Act, then Watch, then OK); background notes fold away
   const rank = { act: 0, watch: 1, ok: 2 };
   const keys = ORDER.filter((k) => items.has(k));
-  let top = keys.filter((k) => items.get(k).level in rank).sort((a, b) => rank[items.get(a).level] - rank[items.get(b).level]);
-  let notes = keys.filter((k) => !(items.get(k).level in rank));
+  let top = keys.filter((k) => items.get(k).level in rank && !covered.has(k)).sort((a, b) => rank[items.get(a).level] - rank[items.get(b).level]);
+  let notes = keys.filter((k) => !top.includes(k));
   if (!top.length) [top, notes] = [notes, []]; // a point with no station: the notes are the bottom line
   const wasOpen = root.querySelector(".bl-notes")?.open;
   const waiting = [...expected].filter((k) => !items.has(k)).map((k) => LABELS[k].toLowerCase());

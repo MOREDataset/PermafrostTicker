@@ -66,3 +66,18 @@ svg.tstripes { display: block; font-family: inherit; }
 [data-theme="field"] .tstripes .ts-now { fill: #000; }
 [data-theme="field"] .tstripes .ts-frozen { fill: #0b4f9c; } [data-theme="field"] .tstripes .ts-curtain { fill: #5e4a00; } [data-theme="field"] .tstripes .ts-thawed { fill: #9b001c; }
 [data-theme="field"] .rx i { border-color: #000; }
+
+/* ---- next steps (lib/next-steps.js): what to do, most urgent first, each linked to its evidence */
+.next-steps { margin: 8px 0 2px; }
+.ns-h { margin: 0 0 4px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); font-weight: 700; }
+.ns-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ns { display: grid; grid-template-columns: 16px 1fr; gap: 6px; align-items: baseline; font-size: 13px; line-height: 1.38; }
+.ns a { color: var(--ink); text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 2px; display: inline-block; padding: 3px 0; }  /* 24 px targets (WCAG 2.5.8) */
+.ns a:hover { text-decoration-color: currentColor; }
+.ns-mark { text-align: center; font-weight: 800; font-size: 12px; }
+.ns-act .ns-mark { color: #ff9b94; } .ns-watch .ns-mark { color: #ffc46b; } .ns-ok .ns-mark { color: #8ee4a8; }
+.ns-info .ns-mark { color: #a9c3ff; font-family: Georgia, "Times New Roman", serif; font-style: italic; }
+[data-theme="field"] .ns-h { color: #222; }
+[data-theme="field"] .ns a { color: #000; text-decoration-color: #000; }
+[data-theme="field"] .ns-act .ns-mark { color: #9b001c; } [data-theme="field"] .ns-watch .ns-mark { color: #7a4200; } [data-theme="field"] .ns-ok .ns-mark { color: #005c27; } [data-theme="field"] .ns-info .ns-mark { color: #0033a0; }
+@media print { .ns a { color: #000; text-decoration: none; } }

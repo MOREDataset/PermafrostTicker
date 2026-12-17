@@ -269,8 +269,6 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 .brief-more > summary::-webkit-details-marker { display: none; }
 .brief-more > summary::before { content: "▸"; transition: transform 0.15s; }
 .brief-more[open] > summary::before { transform: rotate(90deg); }
-.learn-link { display: block; margin-top: 8px; font-size: 12.5px; color: #ffc2d6; padding: 6px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--c-learn) 50%, transparent); background: color-mix(in srgb, var(--c-learn) 10%, transparent); text-decoration: none; }
-.learn-link:hover { background: color-mix(in srgb, var(--c-learn) 20%, transparent); }
 .brief-kv { display: grid; grid-template-columns: 92px 1fr; gap: 3px 8px; margin: 6px 0 0; }
 .brief-kv dt { color: var(--ink-3); font-weight: 600; }
 .brief-kv dd { margin: 0; color: var(--ink); }
@@ -301,7 +299,6 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 [data-theme="field"] .tile .t-label, [data-theme="field"] .tile .t-sub { color: #222; }
 [data-theme="field"] .tile.lv-act { --lv: #9b001c; background: #fff0f0; } [data-theme="field"] .tile.lv-watch { --lv: #7a4200; } [data-theme="field"] .tile.lv-ok { --lv: #005c27; }
 [data-theme="field"] .brief-more > summary { color: #0033a0; }
-[data-theme="field"] .learn-link { color: #9b1b4b; background: #fff; border: 2px solid #9b1b4b; }
 [data-theme="field"] .tag.t-obs { background: #000; color: #fff; }
 [data-theme="field"] body { font-size: 15px; }
 [data-theme="field"] #topbar { background: #fff; border-bottom: 2px solid #000; }
@@ -363,10 +360,8 @@ body.no-globe nav button:disabled, body.no-globe select:disabled { opacity: 0.45
 .glance-when { margin-left: auto; font-size: 10.5px; letter-spacing: 0.02em; text-transform: none; font-weight: 500; color: var(--ink-3); }
 .glance.vit-next { margin-top: 0; }
 .col-brief .tile .t-value { font-size: 16px; }
-.col-flag { margin-top: 8px; font-size: 12px; color: #ffc46b; }
 .brief-note { font-size: 11.5px; color: var(--ink-2); margin: 6px 0 0; }
 .ctx-h { margin: 0; padding: 12px 14px 2px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; display: flex; gap: 8px; align-items: baseline; border-top: 1px solid var(--line); }
 #col-ctx-h:not([hidden]) ~ .col-nav { top: 0; }
 #col-brief:not([hidden]) ~ .col-media .photo { aspect-ratio: 16 / 8; }
-[data-theme="field"] .col-flag { color: #7a4200; }
 [data-theme="field"] .ctx-h, [data-theme="field"] .glance-when, [data-theme="field"] .brief-note { color: #222; }

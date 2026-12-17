@@ -398,5 +398,11 @@ details.block.fold[open] > summary { margin-bottom: 6px; }
 }
 
 /* the hero leads with the status; the photo is a recognisable thumbnail, not a banner */
-.hero-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+@media (min-width: 901px) { .hero-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
 .hero-media .photo { aspect-ratio: 16 / 9; }
+/* summaries hold phrasing content only: the kicker and the lead are spans laid out as blocks */
+details.sec > summary .sec-kicker { display: flex; width: fit-content; }
+details.sec > summary .lead { display: block; }
+.hero-status .next-steps { margin-top: 10px; }
+.hero-status .ns { font-size: 14px; }
+details.block.fold { align-self: start; }

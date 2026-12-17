@@ -8,7 +8,8 @@ import { liveFor, stationById, series, nearestStation, DEPTH_COLOURS } from "./s
 import { nextPasses } from "./satellites.js";
 import { lineChart } from "./chart.js";
 import { toMGRS, compass, bearing } from "./lib/coords.js";
-import { getDecisions, PRIORITY, batteryText, accessText, soilOutlookText, headlineSoil, groundNowText } from "./lib/decisions.js";
+import { getDecisions, PRIORITY, batteryText, accessText, soilOutlookText, headlineSoil, groundNowText, silentAge } from "./lib/decisions.js";
+import { nextSteps, nextStepsHtml } from "./lib/next-steps.js";
 import { vitals } from "./lib/vitals-view.js";
 import { getLearning, getPhotos, photoDate } from "./lib/learning.js";
 import { STRATA_STYLE } from "./lib/strata.js";
@@ -360,8 +361,8 @@ async function showFootprint(geom) {
   redraw();
 }
 
-// ---------------------------------------------------------------- bottom line for a station
-/** The station's decision summary above the strata: priority, power, ground outlook, access. */
+// ---------------------------------------------------------------- the station's answer first
+/** Priority and next steps, vital signs with the thermal stripes, the next two weeks; the layers fold below. */
 async function columnBrief(st) {
   const el = document.getElementById("col-brief");
   el.hidden = true;
@@ -380,22 +381,21 @@ async function columnBrief(st) {
   const head = headlineSoil(d?.soil);
   const ground = l?.soil_c ? groundNowText(st, l.soil_c, l?.age_min ?? null) : null;
   const items = [
-    ["Power", d ? batteryText(d.battery, l?.batt_v ?? null, l?.age_min ?? null, st.id) : null],
+    ["Power", d ? batteryText(d.battery, l?.batt_v ?? null, silentAge(l), st.id) : null],
     ["Ground now", ground],
     ["Next two weeks", head ? soilOutlookText(head) : null],
     ["Winter access", d?.access?.soil?.available ? accessText(d.access) : null],
   ].filter(([, t]) => t);
   const v = vitals({ st, d, l, rows, battery: rec?.battery, mode: "column" });
-  const q = learn?.stations?.[st.id]?.questions?.length || 0;
-  const flags = [st.location_note && "position", st.depth_unverified && "sensor depths"].filter(Boolean);
+  // what to do, most urgent first, each linked to its evidence in the site report
+  const steps = nextStepsHtml(nextSteps(st, d, l, learn?.stations?.[st.id] || null, { max: 3 }), { reportHref: reportUrl(st.lat, st.lon, st.id) });
   el.innerHTML = `${p ? `<div class="prio prio-${p.cls}" role="status"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>` : ""}
+    ${steps}
     <h3 class="glance-h">Vital signs <span class="glance-when">${l?.time ? esc(akst(l.time)) : ""}</span></h3>
     ${v.now}
     ${v.stripes ? `<h3 class="glance-h">Ground, last 7 days <span class="glance-when">hourly, air on top</span></h3><div class="stripes-box">${v.stripes}</div>` : ""}
     ${v.next ? `<h3 class="glance-h">Next two weeks</h3>${v.next}` : ""}
-    ${flags.length ? `<div class="col-flag"><span aria-hidden="true">◆</span> Unconfirmed ${esc(flags.join(" and "))}: see the report.</div>` : ""}
-    ${items.length ? `<details class="brief-more"><summary>In full sentences</summary><dl class="brief-kv">${items.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("")}</dl>${v.damping ? `<p class="brief-note">${esc(v.damping)}</p>` : ""}</details>` : ""}
-    ${q ? `<a class="learn-link" href="${reportUrl(st.lat, st.lon, st.id)}#learn" target="_blank" rel="noopener"><span aria-hidden="true">🧠</span> ${q} question${q > 1 ? "s" : ""} for an expert about this station's readings ↗</a>` : ""}`;
+    ${items.length ? `<details class="brief-more"><summary>In full sentences</summary><dl class="brief-kv">${items.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("")}</dl>${v.damping ? `<p class="brief-note">${esc(v.damping)}</p>` : ""}</details>` : ""}`;
   el.hidden = false;
 }
 

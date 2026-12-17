@@ -18,7 +18,7 @@ export const stateOf = (t) => (t == null || !Number.isFinite(t) ? null : t < -CU
 export const STATE = {
   frozen: { label: "frozen", mark: "❄" },
   curtain: { label: "zero curtain", mark: "≈" },
-  thawed: { label: "thawed", mark: "▲" },
+  thawed: { label: "thawed", mark: "○" }, // not ▲: that is the "Act" mark everywhere else
 };
 
 // Diverging scale on absolute temperature, the same for air and soil so rows compare directly.
@@ -205,7 +205,7 @@ export function thermalStripes(d, o = {}) {
   const svg = `<svg class="tstripes" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(stripeSummary(d))}">${g}</svg>`;
   const legend = `<div class="ts-legend" aria-hidden="true">
     <span class="ts-ramp"><i style="background:${tempColour(-20)}"></i><i style="background:${tempColour(-8)}"></i><i style="background:${tempColour(-3)}"></i><i style="background:${tempColour(-1)}"></i><i style="background:${CURTAIN_COLOUR}"></i><i style="background:${tempColour(1)}"></i><i style="background:${tempColour(3)}"></i><i style="background:${tempColour(8)}"></i></span>
-    <span>❄ frozen · <b>≈</b> zero curtain (±${CURTAIN_C} °C) · ▲ thawed</span></div>`;
+    <span>❄ frozen · <b>≈</b> zero curtain (±${CURTAIN_C} °C) · ○ thawed</span></div>`;
   return svg + legend;
 }
 

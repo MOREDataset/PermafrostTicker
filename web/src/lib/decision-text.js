@@ -27,6 +27,18 @@ const pct = chance;
 
 const ageText = (min) => (min < 48 * 60 ? `${(min / 60).toFixed(0)} hours` : `${(min / 1440).toFixed(1)} days`);
 
+/** A station counts as silent when its last record was more than 6 hours old at the time the files were copied. */
+export const SILENT_MIN = 6 * 60;
+/**
+ * How long a silent station has been quiet (minutes up to now), or null when it is reporting. Silence is
+ * judged by `lag_min`, the age of the last record when the station files were copied, so a late copy of
+ * the files (the site refreshes about hourly) does not make every station look silent.
+ */
+export const silentAge = (l) => {
+  const lag = l?.lag_min ?? l?.age_min;
+  return lag != null && lag > SILENT_MIN ? (l.age_min ?? lag) : null;
+};
+
 /** Battery outlook as one or two sentences. `ageMin`: minutes since the station's last record. */
 export function batteryText(b, latestV = null, ageMin = null, stationId = null) {
   if (!b) return "No battery outlook.";
@@ -81,7 +93,8 @@ export function accessText(a) {
 }
 
 /** The level an access indicator deserves on the bottom line. */
-export const accessLevel = (a) => (!a?.soil?.available ? "info" : a.both_met ? "ok" : a.soil.met ? "watch" : "info");
+/** Off the North Slope the DNR criteria are a reference only, so they never raise a level there. */
+export const accessLevel = (a) => (!a?.soil?.available || a.applies === false ? "info" : a.both_met ? "ok" : a.soil.met ? "watch" : "info");
 
 /** "0, 30 and 50" */
 const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -149,19 +162,25 @@ export function headlineSoil(soil) {
  */
 export function glanceTiles(st, d, l = null) {
   const tiles = [];
-  // ---- power
+  // ---- power: the same rules as the visit priority (worker/decide.js)
   const b = d?.battery;
   const v = l?.batt_v ?? b?.latest_v ?? null;
-  const silent = l?.age_min != null && l.age_min > 6 * 60;
+  const silentMin = silentAge(l);
+  const silent = silentMin != null;
+  const cut = b?.thresholds?.cutoff_v ?? 11;
+  const warn = b?.thresholds?.warn_v ?? 12.2;
   let pw = { key: "power", label: "Power", value: v != null ? `${v.toFixed(2)} V` : "–", sub: "no trend yet", level: "info" };
-  if (silent) pw = { ...pw, sub: `silent for ${ageText(l.age_min)}`, level: "act" };
+  if (silent) pw = { ...pw, sub: `silent for ${ageText(silentMin)}`, level: "act" };
+  else if (v != null && v <= cut) pw = { ...pw, sub: `at or below the ${cut.toFixed(1)} V cutoff`, level: "act" };
+  else if (v != null && v <= cut + 0.3) pw = { ...pw, sub: `${(v - cut).toFixed(2)} V above the ${cut.toFixed(1)} V cutoff`, level: "act" };
   else if (b?.status === "declining") {
     const c = b.to_cutoff;
     const mv = Math.round(Math.abs(b.slope_v_per_day) * 1000);
-    if (c?.already) pw = { ...pw, sub: `at or below ${(b.thresholds?.cutoff_v ?? 11).toFixed(1)} V`, level: "act" };
-    else if (c?.days != null && c.days <= 60) pw = { ...pw, sub: `−${mv} mV a day · ${(b.thresholds?.cutoff_v ?? 11).toFixed(0)} V in about ${c.days} days`, level: c.days <= 14 ? "act" : "watch" };
-    else pw = { ...pw, sub: `−${mv} mV a day, slowly`, level: v != null && v < 12.2 ? "watch" : "ok" };
-  } else if (b?.status && b.status !== "unknown") pw = { ...pw, sub: b.status, level: v != null && v < 12.2 ? "watch" : "ok" };
+    if (c?.already) pw = { ...pw, sub: `at or below ${cut.toFixed(1)} V`, level: "act" };
+    else if (c?.days != null && c.days <= 60) pw = { ...pw, sub: `−${mv} mV a day · ${cut.toFixed(0)} V in about ${c.days} days`, level: c.days <= 14 ? "act" : "watch" };
+    else pw = { ...pw, sub: `−${mv} mV a day, slowly`, level: v != null && v < warn ? "watch" : "ok" };
+  } else if (b?.status && b.status !== "unknown") pw = { ...pw, sub: v != null && v < warn ? `${b.status}, below ${warn.toFixed(1)} V` : b.status, level: v != null && v < warn ? "watch" : "ok" };
+  else if (v != null && v < warn) pw = { ...pw, sub: `below ${warn.toFixed(1)} V`, level: "watch" };
   tiles.push(pw);
 
   // ---- ground now
@@ -202,7 +221,9 @@ export function glanceTiles(st, d, l = null) {
     const c = a.criteria;
     const value = a.both_met ? "Both criteria met" : a.soil.met ? "Soil met, snow not" : "Not yet";
     const sub = a.soil.met ? `snow ${a.snow?.model_cm != null ? `${Math.round(a.snow.model_cm)} cm (model)` : "unknown"}, needs ${c.snow_cm} cm` : `${c.depth_cm} cm at ${n1(a.soil.latest_c)} °C, needs ${n0(c.soil_c)} °C`;
-    tiles.push({ key: "access", label: "Tundra access", value, sub, level: accessLevel(a) });
+    // the DNR criteria are set for the North Slope: elsewhere they are a reference, not a decision
+    if (a.applies === false) tiles.push({ key: "access", label: "Tundra access", value, sub: `${sub} · North Slope rule, reference only`, level: "info" });
+    else tiles.push({ key: "access", label: "Tundra access", value, sub, level: accessLevel(a) });
   }
   return tiles;
 }

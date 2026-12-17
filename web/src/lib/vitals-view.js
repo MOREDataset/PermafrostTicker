@@ -1,13 +1,13 @@
 // The station's vital signs as one block of HTML, shared by the data column on the globe and the
 // top of the site report. Order follows what a field user needs first: is it alive and powered,
 // what is the air doing, what state is the ground in, then what comes next.
-import { glanceTiles, LEVEL } from "./decision-text.js";
+import { glanceTiles, LEVEL, silentAge } from "./decision-text.js";
 import { sparkline, reception, receptionStrip, stripeData, thermalStripes, stripeSummary, dampingText, f1 } from "./vitals.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const ago = (min) => (min == null ? "–" : min < 90 ? `${min} min ago` : min < 48 * 60 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} days ago`);
+const ago = (min) => (min == null ? "–" : min < 90 ? `${Math.round(min)} min ago` : min < 48 * 60 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} days ago`);
 
-/** Level of the data link from the age of the last record (files arrive about hourly). */
+/** Level of the data link from the age of the last record when the files were copied (files arrive about hourly). */
 export const linkLevel = (ageMin) => (ageMin == null ? "info" : ageMin > 6 * 60 ? "act" : ageMin > 3 * 60 ? "watch" : "ok");
 
 function tile(t) {
@@ -51,17 +51,23 @@ export function vitals({ st, d = null, l = null, rows = null, battery = null, mo
     tiles.push({ ...g.power, label: "Power · 14 d", spark });
   }
 
-  // ---- data link: age of the last record and the share of records received each day
+  // ---- data link: age of the last record and the share of records received each day. The level comes
+  // from the record's age when the site copied the files (lag_min), so a late copy is not a silent station.
   if (l) {
-    const rx = rows?.length ? reception(rows, 7) : null;
+    const lag = l.lag_min ?? l.age_min;
+    const silent = silentAge(l);
+    const copyAge = l.age_min != null && lag != null ? l.age_min - lag : 0;
+    // the 7 days end at the newest record while the station reports, and at the copy of the files once
+    // it is silent, so the days without records show as empty
+    const rx = rows?.length ? reception(rows, 7, silent != null ? Date.now() - copyAge * 60000 : undefined) : null;
     const share = rx ? rx.reduce((a, x) => a + x.share, 0) / rx.length : null;
     tiles.push({
       key: "link",
       label: "Data link",
-      value: l.age_min != null && l.age_min > 6 * 60 ? `Silent ${ago(l.age_min).replace(" ago", "")}` : `Last ${ago(l.age_min)}`,
-      level: linkLevel(l.age_min),
+      value: silent != null ? `Silent ${ago(silent).replace(" ago", "")}` : `Last ${ago(l.age_min)}`,
+      level: linkLevel(lag),
       spark: rx ? receptionStrip(rx) : "",
-      sub: share != null ? `${Math.round(share * 100)}% of records, last 7 days · ${st.connectivity}` : st.connectivity,
+      sub: [share != null ? `${Math.round(share * 100)}% of records, last 7 days` : null, copyAge > 120 ? `site data copied ${ago(copyAge)}` : st.connectivity].filter(Boolean).join(" · "),
     });
   }
 
