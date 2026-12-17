@@ -4,7 +4,9 @@
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-export const fmt = (v, d = 1, unit = "") => (v == null || !Number.isFinite(Number(v)) ? "–" : `${Number(v).toFixed(d)}${unit}`);
+/** A rounded number with a true minus sign, and no sign on a value that rounds to zero ("−3.2", "0.0"). */
+export const minus = (s) => (/^-0(\.0*)?$/.test(s) ? s.slice(1) : s.replace(/^-/, "−"));
+export const fmt = (v, d = 1, unit = "") => (v == null || !Number.isFinite(Number(v)) ? "–" : `${minus(Number(v).toFixed(d))}${unit}`);
 export const fmtInt = (v, unit = "") => (v == null || !Number.isFinite(v) ? "–" : `${Math.round(v).toLocaleString("en-US")}${unit}`);
 export const signed = (v, d = 1) => (v == null ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(d)}`);
 export const $ = (id) => document.getElementById(id);
