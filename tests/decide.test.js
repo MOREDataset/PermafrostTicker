@@ -157,6 +157,14 @@ test("battery outlook projects days to the thresholds", () => {
   assert.ok(b.to_cutoff.days > 25 && b.to_cutoff.days < 45, `cutoff in ${b.to_cutoff.days} days`);
   const flat = batteryOutlook({ t, volts: t.map(() => 13.1) }, { now });
   assert.notEqual(flat.status, "declining");
+  assert.equal(flat.to_warn, undefined);
+  // steady but nearly empty (DYTF20 on 17 Dec 2026: 11.21 V, no clear decline): the level still counts
+  const low = batteryOutlook({ t, volts: t.map((x, h) => 11.25 + 0.05 * Math.sin((2 * Math.PI * h) / 24)) }, { now });
+  assert.notEqual(low.status, "declining");
+  assert.equal(low.to_warn.already, true);
+  assert.equal(maintenancePriority({ time: "x", age_min: 20 }, low, []).level, "high");
+  assert.match(maintenancePriority({ time: "x", age_min: 20 }, low, []).reasons[0], /within 0\.3 V of the 11 V/);
+  assert.equal(maintenancePriority({ time: "x", age_min: 20 }, { latest_v: 11.9, trend_now_v: 11.95, to_warn: { already: true } }, []).level, "medium");
 });
 
 test("sensor checks flag swapped depths, and priority ranks a silent station first", () => {
