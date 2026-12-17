@@ -78,10 +78,11 @@ async function sarBox(box, kind, lat, lon) {
   const params =
     kind === "s1"
       ? { platform: "SENTINEL-1", processingLevel: "GRD_HD,GRD_MD", start: ymd(Date.now() - days * DAY), maxResults: "250" }
-      : { dataset: "NISAR", start: ymd(Date.now() - days * DAY), maxResults: "500" };
+      : { dataset: "NISAR", processingLevel: "RRSD", start: ymd(Date.now() - days * DAY), maxResults: "500" }; // raw products, one per acquisition
   const url = asfQuery(params, lat, lon);
   const gj = await getJSON(url, { timeout: 45000 });
-  const scenes = (gj.features || []).map((f) => ({ ...f.properties, geometry: f.geometry }));
+  // keep acquisitions only: ancillary products have no start time
+  const scenes = (gj.features || []).map((f) => ({ ...f.properties, geometry: f.geometry })).filter((s) => s.startTime && !Number.isNaN(Date.parse(s.startTime)));
   addSource({ id: "asf", name: "Alaska Satellite Facility DAAC search API", what: "Sentinel-1, NISAR and UAVSAR acquisition records", url: "https://search.asf.alaska.edu/", licence: "Copernicus Sentinel data (free and open); NASA open data", query: url });
   if (!scenes.length) {
     box.innerHTML = `<div class="muted">${kind === "s1" ? "No Sentinel-1 acquisitions here in the last 60 days." : "No NISAR products over this point in the last 120 days. NISAR science data are still being released."}</div>`;
@@ -101,6 +102,7 @@ async function sarBox(box, kind, lat, lon) {
   const repeat = 12; // days, Sentinel-1C/1D each and NISAR
   const next = (iso) => {
     let t = Date.parse(iso) + repeat * DAY;
+    if (Number.isNaN(t)) return "–";
     while (t < Date.now() - DAY) t += repeat * DAY;
     return new Date(t).toISOString().slice(0, 16).replace("T", " ");
   };

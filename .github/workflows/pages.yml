@@ -35,8 +35,22 @@ jobs:
         env:
           VITE_STATIC: "1"
           VITE_BASE: /${{ github.event.repository.name }}/
-      - name: Fetch station data and satellite orbits
+      # ERA5 downloads for the stations are kept between runs (history yearly, current year every 6 h)
+      - name: Restore the ERA5 cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .era5-cache
+          key: era5-restore-only
+          restore-keys: era5-
+      - name: Fetch station data, satellite orbits and ERA5
         run: node scripts/build-static-data.mjs
+      - name: Save the ERA5 cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .era5-cache
+          key: era5-${{ hashFiles('.era5-cache/**') }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
