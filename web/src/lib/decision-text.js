@@ -20,7 +20,10 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 export const dayMonth = (ymd) => (ymd ? `${Number(ymd.slice(8, 10))} ${MON[Number(ymd.slice(5, 7)) - 1]}` : "–");
 const n1 = (v) => (v == null ? "–" : `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`);
 const n0 = (v) => (v == null ? "–" : `${v < 0 ? "−" : ""}${Math.abs(Math.round(v))}`);
-const pct = (p) => (p == null ? "–" : `${Math.round(p * 100)}%`);
+/** A chance from the ensemble outlook, to the nearest 5%. Never "0%" or "100%": 51 members
+ * and a fitted error cannot rule an outcome in or out, so the ends read "under 5%" and "over 95%". */
+export const chance = (p) => (p == null ? "–" : p < 0.05 ? "under 5%" : p > 0.95 ? "over 95%" : `${Math.round(p * 20) * 5}%`);
+const pct = chance;
 
 const ageText = (min) => (min < 48 * 60 ? `${(min / 60).toFixed(0)} hours` : `${(min / 1440).toFixed(1)} days`);
 

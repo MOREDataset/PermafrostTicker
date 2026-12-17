@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groundNowText, soilOutlookText, accessText, batteryText, curtainHeld } from "../web/src/lib/decision-text.js";
+import { groundNowText, soilOutlookText, accessText, batteryText, curtainHeld, chance } from "../web/src/lib/decision-text.js";
 import { curtainAtEnd, accessIndicator, persistenceForecast } from "../worker/decide.js";
 
 const st = { id: "T1", region: "Northern Foothills, Brooks Range", soil_channels: [0, 15, 30, 50].map((d) => ({ depth_cm: d })) };
@@ -52,4 +52,14 @@ test("a silent station's battery sentence does not cite itself", () => {
   assert.match(batteryText(b, 11.05, 43 * 60, "DBSF10"), /about the level at which a station stops reporting\./);
   assert.doesNotMatch(batteryText(b, 11.05, 43 * 60, "DBSF10"), /DBSF10 went silent/);
   assert.match(batteryText(b, 11.1, 43 * 60, "DBNF23"), /DBSF10 went silent at 11\.05 V/);
+});
+
+test("chances never read 0% or 100%", () => {
+  assert.equal(chance(0), "under 5%");
+  assert.equal(chance(0.03), "under 5%");
+  assert.equal(chance(1), "over 95%");
+  assert.equal(chance(0.97), "over 95%");
+  assert.equal(chance(0.52), "50%");
+  assert.equal(chance(0.88), "90%");
+  assert.equal(chance(null), "–");
 });

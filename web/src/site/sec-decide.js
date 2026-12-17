@@ -5,13 +5,12 @@ import { getRecord } from "../data.js";
 import { dailyMinVolts } from "../../../worker/decide.js";
 import { DEPTH_COLOURS } from "../lib/palette.js";
 import { timeChart, attachHover } from "../lib/svgchart.js";
-import { getDecisions, PRIORITY, batteryText, accessText, accessLevel, soilOutlookText, headlineSoil, groundNowText, curtainHeld, dayMonth } from "../lib/decisions.js";
+import { getDecisions, PRIORITY, batteryText, accessText, accessLevel, soilOutlookText, headlineSoil, groundNowText, curtainHeld, dayMonth, chance } from "../lib/decisions.js";
 import { esc, fmt, block, addSource, report } from "./util.js";
 import { brief, briefSkip } from "./brief.js";
 
 const DAY = 86400000;
 const noonAkst = (ymd) => Date.parse(`${ymd}T12:00:00-09:00`);
-const pct = (p) => (p == null ? "–" : `${Math.round(p * 100)}%`);
 
 export async function decisionSection(root, ctx) {
   const { st, near } = ctx;
@@ -141,12 +140,12 @@ export async function decisionSection(root, ctx) {
         ? `<td colspan="3">Held within 0.5 °C of 0 °C for ${s.zero_curtain.days} days (zero curtain): no outlook range or chance, because the outlooks here cannot time its end</td>`
         : `<td>${fmt(wk.p50, 1)} <span class="muted">(${fmt(wk.p10, 1)} to ${fmt(wk.p90, 1)})</span></td>
       <td>${fmt(end.p50, 1)} <span class="muted">(${fmt(end.p10, 1)} to ${fmt(end.p90, 1)})</span></td>
-      <td>${pct(end.p_le_0)}</td>`}
+      <td>${chance(end.p_le_0)}</td>`}
       <td>${f.method.startsWith("persistence") ? "Persistence" : `Learned (${esc(s.model.name)})`}</td>
       <td>${hc ? `${fmt(hc.mae_c, 2)} vs ${fmt(hc.persistence_mae_c, 2)}` : "–"}</td></tr>`);
   }
   outBox.innerHTML = rows.length
-    ? `<p class="mini-legend" aria-hidden="true"><span><i></i>Observed daily mean (colour = depth)</span><span><i class="dash"></i>Outlook, median</span><span><i class="band"></i>80% range</span><span style="color:#ffd166"><i style="border-top-style:dashed"></i>−5 °C access criterion (30 cm)</span></p>
+    ? `<p class="mini-legend" aria-hidden="true"><span><i></i>Observed daily mean (colour = depth)</span><span><i class="dash"></i>Outlook, median</span><span><i class="band"></i>80% range</span><span class="crit"><i style="border-top-style:dashed"></i>−5 °C access criterion (30 cm)</span></p>
       <div class="minis">${charts}</div>
       <div class="scroll"><table class="data"><thead><tr><th>Sensor</th><th>Last day °C</th><th>In 7 days, median (80% range)</th><th>In 14 days, median (80% range)</th><th>Chance ≤ 0 °C at day 14</th><th>Method</th><th>7-day error vs persistence, °C</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
       <div class="note">${d.forecast_input ? `Air temperature from the ${d.forecast_input.members}-member ECMWF ensemble (fetched ${esc(new Date(d.forecast_input.fetched).toISOString().slice(0, 16).replace("T", " "))} UTC), shifted by ${fmt(d.forecast_input.bias_c, 1)} °C, the station-minus-forecast difference over the last ${d.forecast_input.overlap_days} days.` : "No ensemble forecast was available, so every sensor uses persistence."}

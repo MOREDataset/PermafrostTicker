@@ -276,30 +276,30 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 [data-theme="field"] #network, [data-theme="field"] #column, [data-theme="field"] #hint, [data-theme="field"] #sat-card, [data-theme="field"] #tooltip,
 [data-theme="field"] #search-msg, [data-theme="field"] .modal-box { background: #fff; color: #000; border: 2px solid #000; backdrop-filter: none; }
 [data-theme="field"] #statusbar { background: #fff; color: #000; border: 1px solid #000; }
-[data-theme="field"] #banner { background: #fff7d6; color: #000; border: 2px solid #8a4b00; }
+[data-theme="field"] #banner { background: #fff7d6; color: #000; border: 2px solid #7a4200; }
 [data-theme="field"] #banner .icon, [data-theme="field"] .icon { color: #000; }
 [data-theme="field"] .net-row { background: #fff; border: 2px solid #000; border-left-width: 6px; }
 [data-theme="field"] .net-row:hover { background: #ffe27a; }
-[data-theme="field"] .net-row.prio-act { border-color: #b00020; background: #fff0f0; } [data-theme="field"] .net-row.prio-act .net-mark, [data-theme="field"] .net-row.prio-act .net-level { color: #b00020; }
-[data-theme="field"] .net-row.prio-watch { border-left-color: #8a4b00; } [data-theme="field"] .net-row.prio-watch .net-mark, [data-theme="field"] .net-row.prio-watch .net-level { color: #8a4b00; }
-[data-theme="field"] .net-row.prio-ok { border-left-color: #006b2e; } [data-theme="field"] .net-row.prio-ok .net-mark, [data-theme="field"] .net-row.prio-ok .net-level { color: #006b2e; }
+[data-theme="field"] .net-row.prio-act { border-color: #9b001c; background: #fff0f0; } [data-theme="field"] .net-row.prio-act .net-mark, [data-theme="field"] .net-row.prio-act .net-level { color: #9b001c; }
+[data-theme="field"] .net-row.prio-watch { border-left-color: #7a4200; } [data-theme="field"] .net-row.prio-watch .net-mark, [data-theme="field"] .net-row.prio-watch .net-level { color: #7a4200; }
+[data-theme="field"] .net-row.prio-ok { border-left-color: #005c27; } [data-theme="field"] .net-row.prio-ok .net-mark, [data-theme="field"] .net-row.prio-ok .net-level { color: #005c27; }
 [data-theme="field"] .net-row.prio-ok .net-why, [data-theme="field"] .net-foot { color: #222; }
 [data-theme="field"] .net-foot a, [data-theme="field"] .modal-box a, [data-theme="field"] .more-link, [data-theme="field"] .source a { color: #0033a0; }
 [data-theme="field"] .prio { background: #fff; border: 2px solid #000; border-left-width: 6px; }
-[data-theme="field"] .prio.prio-act { border-left-color: #b00020; } [data-theme="field"] .prio-act .prio-mark { color: #b00020; }
-[data-theme="field"] .prio.prio-watch { border-left-color: #8a4b00; } [data-theme="field"] .prio-watch .prio-mark { color: #8a4b00; }
-[data-theme="field"] .prio.prio-ok { border-left-color: #006b2e; } [data-theme="field"] .prio-ok .prio-mark { color: #006b2e; }
+[data-theme="field"] .prio.prio-act { border-left-color: #9b001c; } [data-theme="field"] .prio-act .prio-mark { color: #9b001c; }
+[data-theme="field"] .prio.prio-watch { border-left-color: #7a4200; } [data-theme="field"] .prio-watch .prio-mark { color: #7a4200; }
+[data-theme="field"] .prio.prio-ok { border-left-color: #005c27; } [data-theme="field"] .prio-ok .prio-mark { color: #005c27; }
 [data-theme="field"] .stratum { background: #fff; color: #000; border-bottom: 2px solid #000; }
 [data-theme="field"] .stratum::before { width: 8px; }
 [data-theme="field"] .stratum.orbital { --dot: #0033a0; } [data-theme="field"] .stratum.airborne { --dot: #4b6b8a; }
-[data-theme="field"] .stratum.surface { --dot: #006b2e; } [data-theme="field"] .stratum.subsurface { --dot: #6b4423; }
+[data-theme="field"] .stratum.surface { --dot: #005c27; } [data-theme="field"] .stratum.subsurface { --dot: #6b4423; }
 [data-theme="field"] .stratum .sub, [data-theme="field"] .layer .meta, [data-theme="field"] .source, [data-theme="field"] .readout .muted, [data-theme="field"] .muted,
 [data-theme="field"] .kv dt, [data-theme="field"] .readout h4, [data-theme="field"] .col-kicker, [data-theme="field"] .col-where small, [data-theme="field"] .col-coords { color: #222; }
 [data-theme="field"] .layer, [data-theme="field"] .readout, [data-theme="field"] .legend { background: #f2f2f2; border: 1px solid #000; }
 [data-theme="field"] .layer:hover { background: #ffe27a; }
 [data-theme="field"] .tag { border: 1px solid #000; color: #000; background: #fff; }
 [data-theme="field"] .pill { border: 1px solid #000; color: #000; background: #fff; }
-[data-theme="field"] .flag { color: #8a4b00; }
+[data-theme="field"] .flag { color: #7a4200; }
 [data-theme="field"] .chart .lbl { fill: #000; }
 [data-theme="field"] .chart svg { filter: brightness(0.62) saturate(1.8); }
 [data-theme="field"] .tabs button { background: #fff; border: 2px solid #000; color: #000; }
