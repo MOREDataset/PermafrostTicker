@@ -26,7 +26,7 @@ function segDist(p, a, b) {
 async function overpass(q) {
   for (const host of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
     try {
-      const r = await fetch(host, { method: "POST", headers: { ...UA, "content-type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) });
+      const r = await fetch(host, { method: "POST", signal: AbortSignal.timeout(45000), headers: { ...UA, "content-type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) });
       if (r.ok) return await r.json();
       console.log("overpass", host, r.status);
     } catch (e) { console.log("overpass", host, e.message); }
@@ -34,9 +34,9 @@ async function overpass(q) {
   return null;
 }
 async function epqs(lat, lon) {
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     try {
-      const r = await fetch(`https://epqs.nationalmap.gov/v1/json?x=${lon}&y=${lat}&units=Meters&wkid=4326&includeDate=false`, { headers: UA });
+      const r = await fetch(`https://epqs.nationalmap.gov/v1/json?x=${lon}&y=${lat}&units=Meters&wkid=4326&includeDate=false`, { headers: UA, signal: AbortSignal.timeout(15000) });
       if (r.ok) { const j = await r.json(); const v = Number(j.value); if (Number.isFinite(v) && v > -1000) return v; }
     } catch (e) { /* retry */ }
     await sleep(1500);
@@ -60,7 +60,7 @@ for (const [name, lat, lon, elevFt] of C) {
   const roadPt = best[0] < Infinity ? [lat + best[2] / 110.57, lon + best[1] / kx] : null;
   const z = await epqs(lat, lon); await sleep(400);
   const zr = roadPt ? await epqs(roadPt[0], roadPt[1]) : null; await sleep(400);
-  const near = await overpass(`[out:json][timeout:60];nwr(around:3000,${lat},${lon})["name"];out center tags 40;`);
+  const near = await overpass(`[out:json][timeout:60];nwr(around:2500,${lat},${lon})["name"];out center tags 25;`);
   const names = [...new Set((near?.elements || []).map((e) => `${e.tags.name} (${Object.entries(e.tags).filter(([k]) => ["highway", "natural", "waterway", "place", "amenity", "building", "landuse", "man_made", "aeroway", "tourism"].includes(k)).map(([k, v]) => `${k}=${v}`).join(",")})`))].slice(0, 15);
   const row = { name, lat, lon, listed_elev_m: elevFt ? +(elevFt * 0.3048).toFixed(1) : null, dem_m: z, road_km: +best[0].toFixed(3), road_point: roadPt?.map((v) => +v.toFixed(5)), road_dem_m: zr, named_within_3km: names };
   out.candidates.push(row);
@@ -72,7 +72,8 @@ const along = segs.filter(([a, b]) => Math.min(a.lat, b.lat) > 68.03 && Math.max
 const prof = [];
 let last = null;
 for (const [a] of along.sort((s1, s2) => s1[0].lat - s2[0].lat)) {
-  if (last && Math.hypot((a.lat - last.lat) * 110.57, (a.lon - last.lon) * 41.5) < 0.6) continue;
+  if (last && Math.hypot((a.lat - last.lat) * 110.57, (a.lon - last.lon) * 41.5) < 1.0) continue;
+  if (prof.length >= 40) break;
   last = a; const z = await epqs(a.lat, a.lon); prof.push([+a.lat.toFixed(5), +a.lon.toFixed(5), z]); await sleep(250);
 }
 console.log("Road profile near Atigun Pass (lat, lon, 3DEP m):", JSON.stringify(prof));
@@ -80,17 +81,17 @@ console.log("Road profile near Atigun Pass (lat, lon, 3DEP m):", JSON.stringify(
 const BASE = "https://gwscientific.com/remote/UND_DOT_RWIS/";
 for (const st of ["DYTF20", "DBSF10", "DBSF27", "DBNF26", "DBNF22", "DBNF23"]) {
   try {
-    const list = await (await fetch(`${BASE}${st}/data/`, { headers: UA })).text();
+    const list = await (await fetch(`${BASE}${st}/data/`, { headers: UA, signal: AbortSignal.timeout(30000) })).text();
     const files = [...list.matchAll(/href="([^"]+\.dat)"/gi)].map((m) => decodeURIComponent(m[1]).split("/").pop());
     const pick = files.filter((f) => /(NTCIP|Status|Public|Const)/i.test(f) && !/US\.dat$/i.test(f));
     console.log(`\n${st}: tables ${files.length}; checking ${pick.join(", ")}`);
     for (const f of pick) {
       const url = `${BASE}${st}/data/${encodeURIComponent(f)}`;
-      const head = await (await fetch(url, { headers: { ...UA, range: "bytes=0-4095" } })).text();
+      const head = await (await fetch(url, { headers: { ...UA, range: "bytes=0-4095" }, signal: AbortSignal.timeout(30000) })).text();
       const lines = head.split(/\r?\n/);
       const fields = (lines[1] || "").split(",").map((s) => s.replace(/"/g, ""));
       const posIdx = fields.map((n, i) => [n, i]).filter(([n]) => /lat|lon|elev|alt|gps|posit|station|site|name|serial|prog/i.test(n));
-      const tail = await (await fetch(url, { headers: { ...UA, range: "bytes=-3000" } })).text();
+      const tail = await (await fetch(url, { headers: { ...UA, range: "bytes=-3000" }, signal: AbortSignal.timeout(30000) })).text();
       const lastLine = tail.trim().split(/\r?\n/).pop().split(",");
       console.log(`  ${f}\n    env: ${lines[0]}\n    position-like fields: ${posIdx.map(([n, i]) => `${n}=${(lastLine[i] ?? "").replace(/"/g, "")}`).join("; ") || "none"}`);
     }
