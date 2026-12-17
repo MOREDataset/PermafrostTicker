@@ -138,7 +138,7 @@ export async function decisionSection(root, ctx) {
     const held = curtainHeld(s);
     rows.push(`<tr><td>${s.depth_cm} cm</td><td class="nw">${fmt(f.last_obs_c, 1)} <span class="muted">${esc(dayMonth(f.from))}</span></td>
       ${held
-        ? `<td colspan="3">Held within 0.5 °C of 0 °C for ${s.zero_curtain.days} days (zero curtain): no outlook range or chance, because recent changes cannot time its end</td>`
+        ? `<td colspan="3">Held within 0.5 °C of 0 °C for ${s.zero_curtain.days} days (zero curtain): no outlook range or chance, because the outlooks here cannot time its end</td>`
         : `<td>${fmt(wk.p50, 1)} <span class="muted">(${fmt(wk.p10, 1)} to ${fmt(wk.p90, 1)})</span></td>
       <td>${fmt(end.p50, 1)} <span class="muted">(${fmt(end.p10, 1)} to ${fmt(end.p90, 1)})</span></td>
       <td>${pct(end.p_le_0)}</td>`}

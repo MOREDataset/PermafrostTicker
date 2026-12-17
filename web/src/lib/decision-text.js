@@ -115,8 +115,8 @@ export function groundNowText(st, soilC, ageMin = null) {
   return txt;
 }
 
-/** True when an outlook is persistence held inside the zero curtain: its range says nothing. */
-export const curtainHeld = (s) => !!(s?.zero_curtain && s.forecast?.method?.startsWith("persistence"));
+/** True when a sensor sits in the zero curtain: no outlook can time its end, so its range says nothing. */
+export const curtainHeld = (s) => !!s?.zero_curtain;
 
 /** The soil outlook of one sensor in one sentence. */
 export function soilOutlookText(s) {
@@ -125,7 +125,7 @@ export function soilOutlookText(s) {
   const end = f.days.at(-1);
   const wk = f.days[Math.min(6, f.days.length - 1)];
   if (curtainHeld(s))
-    return `${s.depth_cm} cm: ${n1(f.last_obs_c)} °C on ${dayMonth(f.from)}, within 0.5 °C of 0 °C for ${s.zero_curtain.days} days: the zero curtain, while the soil water ${phaseWord(new Date(f.from)) === "freezing" ? "freezes" : "thaws"}. An outlook from recent changes cannot time its end; after it, the soil follows the air temperature again.`;
+    return `${s.depth_cm} cm: ${n1(f.last_obs_c)} °C on ${dayMonth(f.from)}, within 0.5 °C of 0 °C for ${s.zero_curtain.days} days: the zero curtain, while the soil water ${phaseWord(new Date(f.from)) === "freezing" ? "freezes" : "thaws"}. The outlooks here cannot time its end; after it, the soil follows the air temperature again.`;
   // a range narrower than the sensors' resolution says nothing: leave it out
   const range = end.p90 - end.p10 >= 0.2 ? ` (80% range ${n1(end.p10)} to ${n1(end.p90)})` : "";
   let txt = `${s.depth_cm} cm: ${n1(f.last_obs_c)} °C on ${dayMonth(f.from)}; ${n1(wk.p50)} °C by ${dayMonth(wk.date)} and ${n1(end.p50)} °C by ${dayMonth(end.date)}${range}.`;

@@ -526,9 +526,9 @@ export function accessIndicator(st, series, fc30, snowCm, zc30 = null) {
   }
   const soil = { available: !!last, latest_c: last?.c ?? null, date: last?.date ?? null, met: last ? last.c <= ACCESS.soil_c : null };
   if (zc30) soil.zero_curtain_days = zc30.days;
-  // A persistence outlook inside the zero curtain has no spread to speak of: it cannot time the
-  // curtain's end, so it gives no chance of reaching the criterion.
-  if (fc30?.days?.length && last && !soil.met && !(zc30 && fc30.method?.startsWith("persistence"))) {
+  // Inside the zero curtain no outlook here can time the curtain's end (the latent heat left is not
+  // known), and their ranges collapse to almost nothing, so no chance of reaching the criterion is given.
+  if (fc30?.days?.length && last && !soil.met && !zc30) {
     const k = `p_reach_le_${ACCESS.soil_c}`;
     const end = fc30.days.at(-1);
     soil.p_by_end = end[k];

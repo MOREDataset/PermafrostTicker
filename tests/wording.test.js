@@ -36,6 +36,9 @@ test("zero curtain at the end of the record, and no access chance from persisten
   assert.equal(a.soil.zero_curtain_days, 12);
   assert.equal(a.soil.p_by_end, undefined);
   assert.match(accessText(a), /stayed within 0\.5 °C of 0 °C for 12 days \(the zero curtain\), so no chance is given/);
+  // the same for a learned model: its range also collapses inside the curtain
+  const learnedFc = { ...fc, method: "ridge regression" };
+  assert.equal(accessIndicator(st, s, learnedFc, 30, zc).soil.p_by_end, undefined);
   // the outlook sentence gives no range inside the curtain
   const sensor = { depth_cm: 30, zero_curtain: zc, forecast: fc };
   assert.ok(curtainHeld(sensor));
