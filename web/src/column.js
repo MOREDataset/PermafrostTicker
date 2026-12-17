@@ -28,7 +28,11 @@ const redraw = () => viewer?.scene.requestRender();
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const fmt = (v, d = 1, unit = "") => (v == null || Number.isNaN(v) ? "–" : `${Number(v).toFixed(d)}${unit}`);
+const fmt = (v, d = 1, unit = "") => {
+  if (v == null || Number.isNaN(v)) return "–";
+  const s = Number(v).toFixed(d);
+  return `${/^-0(\.0*)?$/.test(s) ? s.slice(1) : s.replace(/^-/, "−")}${unit}`; // true minus sign, no "−0.0"
+};
 /** Small label saying what kind of number a readout holds. */
 const TAGS = { obs: "Observed", model: "Model", map: "Map", sat: "Satellite", calc: "Computed", air: "Airborne" };
 const tag = (k) => `<span class="tag t-${k}">${TAGS[k]}</span>`;
