@@ -4,6 +4,7 @@ import { getSoil } from "../data.js";
 import { kersten, stefanDepth, latentHeat, usdaTexture } from "../lib/frozen.js";
 import { esc, fmt, fmtInt, block, failed, addSource, report } from "./util.js";
 import { mappedClasses, inAlaskaBox } from "./geo.js";
+import { brief, briefSkip } from "./brief.js";
 
 export async function groundSection(root, ctx, climateP) {
   const { lat, lon, st } = ctx;
@@ -16,6 +17,7 @@ export async function groundSection(root, ctx, climateP) {
   (async () => {
     if (!inAlaskaBox(lat, lon)) {
       mapBox.innerHTML = `<div class="muted">The reference permafrost and soil maps loaded here cover Alaska only. The circum-Arctic IPA map (Brown et al. 2002) can be shown on the globe.</div>`;
+      briefSkip("mapped");
       return;
     }
     let rows;
@@ -28,10 +30,24 @@ export async function groundSection(root, ctx, climateP) {
       <div class="note">${st?.site ? "Sampled from the original maps at the station coordinates." : "Read from the simplified (about 1 km) map polygons at this point; class boundaries are approximate."}
       Jorgenson et al. (2008) at 1:250,000; Brown et al. (2002) at 1:10,000,000; Nowacki et al. (2001).</div>`;
     report.sections.ground.mapped = rows;
+    const val = (re) => rows.find((r) => re.test(r.label))?.value ?? null;
+    const extent = val(/^Permafrost extent/);
+    const ice = val(/^Ground ice/);
+    if (extent || ice) {
+      const high = /^high/i.test(String(ice || ""));
+      brief("mapped", {
+        level: high ? "watch" : "info",
+        text: `Mapped as ${extent ? `${String(extent).toLowerCase()} permafrost` : "unknown permafrost extent"}${ice ? ` with ${String(ice).toLowerCase()} ground ice` : ""} (Jorgenson et al. 2008, 1:250,000)${high ? ": ice-rich ground settles most if it thaws, so disturbance and heat need care" : ""}.`,
+        href: "#ground",
+      });
+    } else briefSkip("mapped");
     addSource({ id: "jorgenson", name: "Jorgenson et al. (2008), Permafrost Characteristics of Alaska (UAF Institute of Northern Engineering)", what: "Permafrost extent, ground ice, soil texture, surficial deposits, mapped MAAT, ecoregions", url: "https://permafrost.gi.alaska.edu/" });
     addSource({ id: "ipa", name: "Brown, Ferrians, Heginbottom and Melnikov (2002), Circum-Arctic Map of Permafrost and Ground-Ice Conditions, Version 2 (NSIDC GGD318)", what: "Permafrost zone and ground ice class", url: "https://nsidc.org/data/ggd318", doi: "10.7265/skbg-kf16" });
     addSource({ id: "nowacki", name: "Nowacki et al. (2001), Unified Ecoregions of Alaska (USGS Open-File Report 2002-297)", what: "Ecoregions", doi: "10.3133/ofr2002297" });
-  })().catch((e) => (mapBox.innerHTML = failed("The reference maps", e)));
+  })().catch((e) => {
+    mapBox.innerHTML = failed("The reference maps", e);
+    briefSkip("mapped");
+  });
 
   // ---- SoilGrids profile
   let soil = null;
@@ -131,7 +147,7 @@ function stefanCalculator(box, clim, soil) {
     });
     out.innerHTML = `${
       clim
-        ? `<table class="data"><thead><tr><th></th><th>Air index °C·d</th><th>n</th><th>k W/m·K</th><th>Depth</th></tr></thead><tbody>
+        ? `<table class="data"><thead><tr><th scope="col">Case</th><th scope="col">Air index °C·d</th><th scope="col">n-factor</th><th scope="col">k W/m·K</th><th scope="col">Depth</th></tr></thead><tbody>
       ${res.map((r) => `<tr><td>${esc(r.label)}</td><td>${fmtInt(r.index_cd)}</td><td>${r.n.toFixed(2)}</td><td>${r.k.toFixed(2)}</td><td><b>${fmt(r.depth_m, 2, " m")}</b> <span class="muted">${fmt(r.depth_m == null ? null : r.depth_m / 0.3048, 1, " ft")}</span></td></tr>`).join("")}
       </tbody></table>`
         : `<div class="muted">The climate indices did not load, so there is no index to use.</div>`

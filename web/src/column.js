@@ -8,6 +8,7 @@ import { liveFor, stationById, series, nearestStation, DEPTH_COLOURS } from "./s
 import { nextPasses } from "./satellites.js";
 import { lineChart } from "./chart.js";
 import { toMGRS, compass, bearing } from "./lib/coords.js";
+import { getDecisions, PRIORITY, batteryText, accessText, soilOutlookText, headlineSoil, groundNowText } from "./lib/decisions.js";
 
 const STRATA = [
   { key: "orbital", title: "Orbital", glyph: "🛰", sub: "Sentinel-1, NISAR and other Earth-observation satellites" },
@@ -22,6 +23,8 @@ let satItems = [];
 let marker = [];
 let footprint = null;
 let current = null;
+let opener = null; // where keyboard focus was before the column opened
+const redraw = () => viewer?.scene.requestRender();
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -76,21 +79,28 @@ export function setSatellites(items) {
 }
 
 export function closeColumn() {
-  document.getElementById("column").hidden = true;
+  const col = document.getElementById("column");
+  const wasOpen = !col.hidden;
+  col.hidden = true;
   clearMarker();
   clearFootprint();
   if (current) setUrl(null);
   current = null;
+  redraw();
+  if (wasOpen) (opener?.isConnected ? opener : document.getElementById("net-list"))?.focus?.();
+  opener = null;
 }
 
 function clearMarker() {
   for (const e of marker) viewer.entities.remove(e);
   marker = [];
+  redraw();
 }
 
 function clearFootprint() {
   if (footprint) viewer.dataSources.remove(footprint, true);
   footprint = null;
+  redraw();
 }
 
 /** A stacked vertical "column" at the point, one colour per stratum (heights exaggerated). */
@@ -132,6 +142,8 @@ export function flyTo(lat, lon, height = 1_400_000) {
 export async function openColumn({ lat, lon, stationId = null }) {
   const st = stationId ? stationById(stationId) : null;
   if (st) ({ lat, lon } = st);
+  const col = document.getElementById("column");
+  if (col.hidden && !col.contains(document.activeElement)) opener = document.activeElement;
   current = { lat, lon, stationId };
   drawMarker(lat, lon);
   clearFootprint();
@@ -165,6 +177,8 @@ export async function openColumn({ lat, lon, stationId = null }) {
   ).join("");
   document.getElementById("column").hidden = false;
   body.scrollTop = 0;
+  where.focus({ preventScroll: true }); // screen readers announce the new column; Esc closes it
+  columnBrief(st);
 
   body.querySelectorAll("input[data-layer]").forEach((inp) => inp.addEventListener("click", onLayerClick));
   for (const s of STRATA) showLegend(s.key);
@@ -198,6 +212,7 @@ async function onLayerClick(ev) {
   if (prev?.id === id) {
     inp.checked = false; // clicking the shown layer again hides it
     showLegend(stratum);
+    redraw();
     return;
   }
   const L = LAYERS[stratum].find((x) => x.id === id);
@@ -208,6 +223,7 @@ async function onLayerClick(ev) {
     if (active[stratum]?.id === id) active[stratum].handle = handle;
     else handle.remove();
     showLegend(stratum);
+    redraw();
   } catch (e) {
     delete active[stratum];
     inp.checked = false;
@@ -263,11 +279,14 @@ function orbitalReadouts(lat, lon) {
   const box = readout(
     "orbital",
     `<div class="readout"><h4>Latest radar acquisitions here ${tag("sat")}</h4>
-      <div class="tabs"><button data-k="s1" class="on">Sentinel-1</button><button data-k="nisar">NISAR</button></div>
+      <div class="tabs" role="group" aria-label="Radar mission"><button type="button" data-k="s1" class="on" aria-pressed="true">Sentinel-1</button><button type="button" data-k="nisar" aria-pressed="false">NISAR</button></div>
       <div class="scene-list muted">Loading…</div></div>`,
   );
   const load = (k) => {
-    box.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
+    box.querySelectorAll(".tabs button").forEach((b) => {
+      b.classList.toggle("on", b.dataset.k === k);
+      b.setAttribute("aria-pressed", String(b.dataset.k === k));
+    });
     sceneList(box.querySelector(".scene-list"), k, lat, lon);
   };
   box.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => load(b.dataset.k)));
@@ -288,10 +307,10 @@ async function sceneList(el, kind, lat, lon) {
     el.innerHTML =
       `<ul class="scenes">${r.scenes
         .slice(0, 6)
-        .map((s, i) => `<li data-i="${i}" title="${esc(s.id)}"><span>${esc((s.time || "").slice(0, 16).replace("T", " "))} UTC</span><span class="muted">${esc([s.platform, s.direction, s.beam].filter(Boolean).join(" · "))}</span></li>`)
+        .map((s, i) => `<li><button type="button" class="scene" data-i="${i}" title="${esc(s.id)}: draw its footprint"><span>${esc((s.time || "").slice(0, 16).replace("T", " "))} UTC</span><span class="muted">${esc([s.platform, s.direction, s.beam].filter(Boolean).join(" · "))}</span></button></li>`)
         .join("")}</ul><div class="browse-slot"></div>` +
       `<div class="source">Alaska Satellite Facility search API. Click a scene to draw its footprint. Downloads need a free NASA Earthdata login.</div>`;
-    el.querySelectorAll("li").forEach((li) =>
+    el.querySelectorAll("button.scene").forEach((li) =>
       li.addEventListener("click", () => {
         const s = r.scenes[Number(li.dataset.i)];
         showFootprint(s.footprint);
@@ -312,6 +331,33 @@ async function showFootprint(geom) {
     { stroke: Color.fromCssColorString("#ffd166"), fill: Color.fromCssColorString("#ffd166").withAlpha(0.18), strokeWidth: 2 },
   );
   viewer.dataSources.add(footprint);
+  redraw();
+}
+
+// ---------------------------------------------------------------- bottom line for a station
+/** The station's decision summary above the strata: priority, power, ground outlook, access. */
+async function columnBrief(st) {
+  const el = document.getElementById("col-brief");
+  el.hidden = true;
+  el.innerHTML = "";
+  if (!st) return;
+  const all = await getDecisions();
+  const d = all?.stations?.[st.id];
+  if (!d || current?.stationId !== st.id) return;
+  const p = PRIORITY[d.priority.level];
+  const l = liveFor(st.id);
+  const head = headlineSoil(d.soil);
+  const ground = l?.soil_c ? groundNowText(st, l.soil_c) : null;
+  const items = [
+    ["Power", batteryText(d.battery, l?.batt_v ?? null)],
+    ["Ground now", ground],
+    ["Next two weeks", head ? soilOutlookText(head) : null],
+    ["Winter access", d.access?.soil?.available ? accessText(d.access) : null],
+  ].filter(([, t]) => t);
+  el.innerHTML = `<div class="prio prio-${p.cls}"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>
+    <dl class="brief-kv">${items.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("")}</dl>
+    <a class="more-link" href="${reportUrl(st.lat, st.lon, st.id)}#decide" target="_blank" rel="noopener">Decision support, model skill and charts in the site report ↗</a>`;
+  el.hidden = false;
 }
 
 // ---------------------------------------------------------------- airborne

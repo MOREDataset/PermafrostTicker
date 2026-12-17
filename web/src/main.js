@@ -4,17 +4,24 @@ import { ScreenSpaceEventHandler, ScreenSpaceEventType, Cartographic, Math as Ce
 import { createGlobe, idleSpin, setBase, addGraticule, ARCTIC_VIEW } from "./globe.js";
 import { loadSatellites, altitudeKm } from "./satellites.js";
 import { initAuth, login, logout, signedIn, isPreview, currentUser } from "./auth.js";
-import { loadStationList, addStationPins, refreshLive, paintHealth, stationById } from "./stations.js";
+import { loadStationList, addStationPins, refreshLive, paintHealth, stationById, allLive } from "./stations.js";
 import { initColumn, setSatellites, openColumn, closeColumn, flyTo, esc } from "./column.js";
 import { aboutHtml } from "./about.js";
 import { STATIC, snapshotTime } from "./data.js";
 import { parseLocation, toMGRS } from "./lib/coords.js";
+import { initTheme, reducedMotion } from "./lib/theme.js";
+import { getDecisions } from "./lib/decisions.js";
+import { renderNetwork } from "./network.js";
 
 const $ = (id) => document.getElementById(id);
+let dialogOpener = null; // element to refocus when a dialog closes
+const BEHIND = ["topbar", "main", "column"]; // made inert while a dialog is open
 
+initTheme($("theme-toggle"));
 const viewer = createGlobe("globe");
+const redraw = () => viewer.scene.requestRender();
 window.__geotitan = { viewer, openColumn }; // handy for debugging in the browser console
-const spin = idleSpin(viewer);
+const spin = idleSpin(viewer, { enabled: !reducedMotion() });
 initColumn(viewer, []);
 
 // ---------------------------------------------------------------- sign-in
@@ -56,16 +63,45 @@ function renderUser() {
 // ---------------------------------------------------------------- stations + satellites
 const stations = await loadStationList();
 addStationPins(viewer, stations);
+
+// Network status: every station in one list, most urgent first (also the keyboard way into the globe)
+let decisions = null;
+const renderNet = () =>
+  renderNetwork({ list: $("net-list"), summary: $("net-sum"), stations, live: allLive(), decisions, onOpen: (id) => go({ stationId: id }) });
+renderNet();
+function setNetOpen(open) {
+  $("net-toggle").setAttribute("aria-expanded", String(open));
+  $("net-body").hidden = !open;
+  $("network").classList.toggle("collapsed", !open);
+}
+$("net-toggle").addEventListener("click", () => setNetOpen($("net-toggle").getAttribute("aria-expanded") !== "true"));
+const narrow = window.matchMedia("(max-width: 720px)");
+if (narrow.matches) setNetOpen(false);
+$("net-method").addEventListener("click", (e) => {
+  e.preventDefault();
+  openDialog("about", "about-tools");
+});
+
 if (signedIn()) {
+  let first = true;
   const tick = () =>
-    refreshLive()
-      .then(() => {
+    Promise.all([refreshLive(), getDecisions(!first)])
+      .then(([, d]) => {
+        first = false;
+        decisions = d;
         paintHealth(viewer);
         renderBanner();
+        renderNet();
+        redraw();
       })
-      .catch((e) => console.warn("station data:", e.message));
+      .catch((e) => {
+        console.warn("station data:", e.message);
+        $("net-sum").textContent = "Live station values are unavailable right now.";
+      });
   tick();
   setInterval(tick, 10 * 60_000);
+} else {
+  $("net-sum").textContent = "Sign in to see live values and priorities.";
 }
 const graticule = addGraticule(viewer);
 
@@ -80,19 +116,38 @@ $("btn-home").addEventListener("click", () => {
 });
 
 let realTime = false;
-$("btn-time").addEventListener("click", () => {
-  realTime = !realTime;
+function setRealTime(on) {
+  realTime = on;
   viewer.clock.currentTime = JulianDate.now();
   viewer.clock.multiplier = realTime ? 1 : 60;
   $("btn-time").textContent = realTime ? "Satellites: real time" : "Satellites: 60× speed";
+  redraw();
+}
+$("btn-time").addEventListener("click", () => setRealTime(!realTime));
+// People who ask their system for reduced motion get a still globe and satellites in real time.
+if (reducedMotion()) setRealTime(true);
+
+// Pause motion (WCAG 2.2.2): stops the spin and the satellites; the globe then draws only on demand.
+$("btn-motion").addEventListener("click", (e) => {
+  const paused = e.currentTarget.getAttribute("aria-pressed") !== "true";
+  e.currentTarget.setAttribute("aria-pressed", String(paused));
+  e.currentTarget.classList.toggle("on", paused);
+  viewer.clock.shouldAnimate = !paused;
+  spin.allow(!paused && !reducedMotion());
+  if (!paused) viewer.clock.currentTime = JulianDate.now();
+  redraw();
 });
 
-$("base-select").addEventListener("change", (e) => setBase(viewer, e.target.value));
+$("base-select").addEventListener("change", (e) => {
+  setBase(viewer, e.target.value);
+  redraw();
+});
 
 $("btn-grid").addEventListener("click", (e) => {
   graticule.show = !graticule.show;
   e.currentTarget.classList.toggle("on", graticule.show);
   e.currentTarget.setAttribute("aria-pressed", String(graticule.show));
+  redraw();
 });
 
 // ---------------------------------------------------------------- open a column (click, link or search)
@@ -102,9 +157,10 @@ function go(where) {
   if (!signedIn()) {
     const st = where.stationId ? stationById(where.stationId) : null;
     flyTo(st ? st.lat : where.lat, st ? st.lon : where.lon, 1_400_000);
-    $("signin").hidden = false;
+    openDialog("signin");
     return;
   }
+  if (narrow.matches) setNetOpen(false);
   openColumn(where);
 }
 
@@ -183,16 +239,35 @@ function showPosition(screenPos) {
   });
 }
 
+// ---------------------------------------------------------------- dialogs: focus moves in, stays in, and comes back
+function openDialog(id, focusId) {
+  dialogOpener = document.activeElement;
+  $(id).hidden = false;
+  for (const b of BEHIND) $(b).inert = true;
+  const target = (focusId && $(focusId)) || $(id).querySelector("h2");
+  target?.setAttribute("tabindex", "-1");
+  target?.focus();
+  if (focusId) target?.scrollIntoView({ block: "start" });
+}
+function closeDialog(id) {
+  if ($(id).hidden) return false;
+  $(id).hidden = true;
+  for (const b of BEHIND) $(b).inert = false;
+  dialogOpener?.focus?.();
+  dialogOpener = null;
+  return true;
+}
 $("about-body").innerHTML = aboutHtml(stations);
-$("btn-about").addEventListener("click", () => ($("about").hidden = false));
-document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => ($(b.dataset.close).hidden = true)));
+$("btn-about").addEventListener("click", () => openDialog("about"));
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => closeDialog(b.dataset.close)));
+for (const id of ["about", "signin"]) $(id).addEventListener("click", (e) => e.target === $(id) && closeDialog(id)); // click outside the box
 $("signin-go").addEventListener("click", login);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
-    $("about").hidden = true;
-    $("signin").hidden = true;
-    closeColumn();
-  }
+  if (e.key !== "Escape") return;
+  // close the top-most thing only
+  if (closeDialog("about") || closeDialog("signin")) return;
+  if (!$("sat-card").hidden) return void ($("sat-card").hidden = true);
+  closeColumn();
 });
 
 // ---------------------------------------------------------------- picking
@@ -237,7 +312,7 @@ handler.setInputAction((click) => {
   }
   $("sat-card").hidden = true;
   if (!signedIn()) {
-    $("signin").hidden = false;
+    openDialog("signin");
     return;
   }
   spin.stop();
@@ -257,7 +332,7 @@ function showSatCard(p) {
   const it = sats.items.find((i) => i.meta.name === p.name);
   const alt = it ? altitudeKm(it.satrec, JulianDate.toDate(viewer.clock.currentTime)) : null;
   const card = $("sat-card");
-  card.innerHTML = `<button class="icon modal-close" id="sat-close">×</button><h4>${esc(p.label)}</h4>
+  card.innerHTML = `<button class="icon modal-close" id="sat-close" aria-label="Close the satellite card">×</button><h3>${esc(p.label)}</h3>
     <div>${esc(p.sensor)} · ${esc(p.agency)}</div>
     <div class="muted">${esc(p.focus)}</div>
     <div class="muted">Altitude ${alt ? alt.toFixed(0) : "–"} km · NORAD ${p.norad}</div>

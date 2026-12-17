@@ -80,7 +80,12 @@ export async function getSoil(lat, lon, props) {
  * The Worker build has no whole-record endpoint (too heavy for a request), so it rebuilds the same
  * structure from the last 7 days.
  */
-export async function getRecord(st) {
+const records = new Map();
+export function getRecord(st) {
+  if (!records.has(st.id)) records.set(st.id, loadRecord(st).catch((e) => (records.delete(st.id), Promise.reject(e))));
+  return records.get(st.id);
+}
+async function loadRecord(st) {
   if (STATIC) return getJson(asset(`data/live/${st.id}_record.json`));
   const s = await api(`/api/stations/${st.id}?days=7`);
   const rows = s.rows.map((r) => ({ ...r, TIMESTAMP: r.t.slice(0, 19).replace("T", " ") }));

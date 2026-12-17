@@ -5,6 +5,7 @@ import { climateSummary } from "../lib/climate.js";
 import { timeChart, barChart, attachHover } from "../lib/svgchart.js";
 import { esc, fmt, fmtInt, signed, block, failed, getJSON, cacheGet, cacheSet, addSource, report, download, toCsv } from "./util.js";
 import { STATIC, asset } from "../data.js";
+import { brief, briefSkip } from "./brief.js";
 import { SOIL_VARS, soilUrl, packClimate, mergeClimate, fetchRecent, historyUrl } from "../lib/era5.js";
 const F = (cd) => cd * 1.8; // °C·days to °F·days
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -69,6 +70,8 @@ export async function climateSection(root, ctx) {
       ? `${e.message}. Open-Meteo's free service allows about ten new 35-year requests per internet connection per day; the six station reports do not use it. Try again later.`
       : e.message;
     for (const b of [kpiBox, maatBox, fiBox, tiBox, curBox, normBox, dlBox]) b.innerHTML = failed("The ERA5 climate record", why);
+    briefSkip("winter");
+    briefSkip("design");
     return null;
   }
   addSource({
@@ -83,11 +86,29 @@ export async function climateSection(root, ctx) {
   const c = climateSummary(d.time, d.t, { snow: d.s, precip: d.p });
   if (!c) {
     kpiBox.innerHTML = `<div class="muted">No reanalysis data here (open water or ice?).</div>`;
+    briefSkip("winter");
+    briefSkip("design");
     return null;
   }
   const fz = c.freezing;
   const th = c.thawing;
   const tr = c.trend;
+  brief("design", {
+    level: "info",
+    text:
+      `Design freezing index ${fmtInt(fz.design)} °C·d (${fmtInt(F(fz.design))} °F·d) and design thawing index ${fmtInt(th.design)} °C·d (${fmtInt(F(th.design))} °F·d), ` +
+      `from ERA5 over ${fz.span}; mean annual air temperature ${fmt(c.maatRecent, 1, " °C")}${tr ? `, changing ${signed(tr.perDecade, 2)} °C per decade since 1991 (±${tr.se2PerDecade.toFixed(2)})` : ""}.`,
+    href: "#climate",
+  });
+  if (c.current) {
+    const cur = c.current;
+    const more = cur.fddToDate > cur.medianToDate;
+    brief("winter", {
+      level: "info",
+      text: `${fmtInt(cur.fddToDate)} °C·d of frost since 1 July (to ${cur.asOf}), ${more ? "more" : "less"} than the median of ${fmtInt(cur.medianToDate)} for the date: ${more ? "a colder" : "a milder"} start than usual. ${cur.colderCount} of the last ${cur.comparedWith} winters had more frost by this date.`,
+      href: "#climate",
+    });
+  } else briefSkip("winter");
   const kpi = (v, k, sub = "") => `<div class="kpi"><div class="v">${v}</div><div class="k">${k}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div>`;
   kpiBox.innerHTML = `<div class="kpis">
       ${kpi(fmt(c.maatRecent, 1, " °C"), `Mean annual air temperature`, `latest ${th.n} years, ${esc(th.span)}`)}
@@ -108,6 +129,7 @@ export async function climateSection(root, ctx) {
   const normal = c.normalsAnnual;
   maatBox.innerHTML =
     barChart({
+      title: "Mean annual air temperature per year against the 1991–2020 mean (ERA5)",
       labels: done.map((y) => String(y.year)),
       values: done.map((y) => y.maat),
       colour: (v) => (normal == null ? "#7aa2ff" : v > normal ? "#e9785d" : "#5b8fd6"),
@@ -124,6 +146,7 @@ export async function climateSection(root, ctx) {
   const wDone = c.winters.filter((w) => w.complete);
   fiBox.innerHTML =
     barChart({
+      title: "Air freezing index per winter, July to June (ERA5)",
       labels: wDone.map((w) => w.label.slice(2)),
       values: wDone.map((w) => w.freezingIndex),
       colour: "#5b8fd6",
@@ -136,6 +159,7 @@ export async function climateSection(root, ctx) {
     }) + `<div class="note">Winters July–June. Mean and design values use the latest ${fz.n} complete winters.</div>`;
   tiBox.innerHTML =
     barChart({
+      title: "Air thawing index per calendar year (ERA5)",
       labels: done.map((y) => String(y.year).slice(2)),
       values: done.map((y) => y.thawingIndex),
       colour: "#e9785d",
@@ -154,6 +178,7 @@ export async function climateSection(root, ctx) {
     const cur = c.current;
     curBox.innerHTML =
       timeChart({
+        title: "Freezing degree-days since 1 July this winter against the last 30 winters",
         series: [
           { name: "Median of the last 30 winters", colour: "#ffffff", x: xs, y: c.envelope.p50, dash: "5 4", width: 1.4 },
           { name: `${cur.label}`, colour: "#ffd166", x: xs.slice(0, c.currentCurve.length), y: c.currentCurve, width: 2.4 },
@@ -249,8 +274,8 @@ async function soilSection(box, lat, lon, stationId) {
     const ly = j.daily.time.map((x, i) => (x.startsWith(String(lastYear)) ? deep[i] : null)).filter((v) => v != null);
     const deepMean = ly.length > 330 ? ly.reduce((s, v) => s + v, 0) / ly.length : null;
     box.innerHTML =
-      timeChart({ series: layers.map(([name, k, colour]) => ({ name, colour, x: t, y: j.daily[k] })), yUnit: "°C", height: 230, dateOnly: true, digits: 1 }) +
-      timeChart({ series: [{ name: "Snow depth", colour: "#e8f1ff", x: t, y: j.daily[vars[4]].map((v) => (v == null ? null : v * 100)) }], yUnit: "cm", height: 150, dateOnly: true, digits: 0 }) +
+      timeChart({ title: "Model (ERA5-Land) soil temperature by layer, daily means", series: layers.map(([name, k, colour]) => ({ name, colour, x: t, y: j.daily[k] })), yUnit: "°C", height: 230, dateOnly: true, digits: 1 }) +
+      timeChart({ title: "Model (ERA5-Land) snow depth, daily mean", series: [{ name: "Snow depth", colour: "#e8f1ff", x: t, y: j.daily[vars[4]].map((v) => (v == null ? null : v * 100)) }], yUnit: "cm", height: 150, dateOnly: true, digits: 0 }) +
       `<div class="note">ERA5-Land soil layers, daily means.${deepMean != null ? ` Mean ${lastYear} temperature of the 100–255 cm layer: <b>${deepMean.toFixed(1)} °C</b>.` : ""}
       This is a coarse land-surface model without peat or excess ground ice; use it for context and for comparison with the station, not to map permafrost.</div>`;
     attachHover(box);
