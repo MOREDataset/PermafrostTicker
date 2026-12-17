@@ -22,7 +22,9 @@ export async function groundSection(root, ctx, climateP) {
     }
     let rows;
     if (st?.site) {
-      rows = Object.entries(st.site).map(([k, v]) => ({ label: k, value: v }));
+      // the station list keeps the original attribute names; a few read better spelled out
+      const NICE = { "Mapped MAAT (C)": "Mapped mean annual air temperature (°C)" };
+      rows = Object.entries(st.site).map(([k, v]) => ({ label: NICE[k] || k, value: v }));
     } else {
       rows = await mappedClasses(lat, lon);
     }
