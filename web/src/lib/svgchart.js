@@ -237,10 +237,9 @@ export function barChart(o) {
   vals.forEach((v, i) => {
     if (v != null) {
       const c = typeof o.colour === "function" ? o.colour(v, i) : o.colour || "#7aa2ff";
-      const top = Math.min(Y(v), Y(Math.max(0, y0)));
-      const base = o.zeroBased === false ? Y(y0) : Y(0);
+      // bars grow from `base` when given (e.g. a climate normal, so warmer years point up and colder down)
+      const base = Y(o.base != null ? o.base : o.zeroBased === false ? y0 : 0);
       g += `<rect x="${(X(i) + bw * 0.12).toFixed(1)}" width="${(bw * 0.76).toFixed(1)}" y="${Math.min(Y(v), base).toFixed(1)}" height="${Math.abs(base - Y(v)).toFixed(1)}" fill="${c}"><title>${esc(o.labels[i])}: ${v.toFixed(1)} ${esc(o.yUnit || "")}</title></rect>`;
-      void top;
     }
     if (i % every === 0) g += `<text class="lbl" x="${(X(i) + bw / 2).toFixed(1)}" y="${H - m.b + 13}" text-anchor="middle">${esc(o.labels[i])}</text>`;
   });
