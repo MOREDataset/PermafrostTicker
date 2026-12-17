@@ -9,7 +9,7 @@ import { nextPasses } from "./satellites.js";
 import { lineChart } from "./chart.js";
 import { toMGRS, compass, bearing } from "./lib/coords.js";
 import { getDecisions, PRIORITY, LEVEL, batteryText, accessText, soilOutlookText, headlineSoil, groundNowText, glanceTiles } from "./lib/decisions.js";
-import { getLearning, getPhotos } from "./lib/learning.js";
+import { getLearning, getPhotos, photoDate } from "./lib/learning.js";
 import { STRATA_STYLE } from "./lib/strata.js";
 import { aerialHtml, fitZoom, ESRI_CREDIT } from "./lib/aerial.js";
 
@@ -406,7 +406,7 @@ async function columnMedia(lat, lon, st) {
       key: "photo",
       label: "Field photo",
       html: `<img class="photo" src="${esc(photo.small)}" alt="${esc(photo.alt || `${st.id} station`)}" loading="lazy">`,
-      caption: `${esc(photo.caption || "")}${photo.taken ? ` (${esc(photo.taken)})` : ""} Photo: ${esc(photo.credit || "UND field crew")}.`,
+      caption: `${esc(photo.caption || "")}${photo.taken ? ` Taken ${esc(photoDate(photo.taken))}.` : ""} Photo: ${esc(photo.credit || "UND field crew")}.`,
     });
   views.push({
     key: "above",

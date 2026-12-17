@@ -15,7 +15,7 @@ import { orbitalSection } from "./sec-orbital.js";
 import { forecastSection } from "./sec-forecast.js";
 import { decisionSection } from "./sec-decide.js";
 import { learnSection } from "./sec-learn.js";
-import { getPhotos } from "../lib/learning.js";
+import { getPhotos, photoDate } from "../lib/learning.js";
 import { aerialHtml, fitZoom, ESRI_CREDIT } from "../lib/aerial.js";
 import { STRATA_STYLE } from "../lib/strata.js";
 import { sourcesHtml, citation } from "./sources.js";
@@ -196,7 +196,7 @@ async function heroMedia(lat, lon, st) {
       key: "photo",
       label: "Field photo",
       html: `<a href="${esc(photo.url)}" target="_blank" rel="noopener"><img class="photo" src="${esc(photo.url)}" alt="${esc(photo.alt || `${st.id} station`)}" loading="lazy"></a>`,
-      caption: `${esc(photo.caption || "")}${photo.taken ? ` (${esc(photo.taken)})` : ""} Photo: ${esc(photo.credit || "UND field crew")}; location data removed.`,
+      caption: `${esc(photo.caption || "")}${photo.taken ? ` Taken ${esc(photoDate(photo.taken))}.` : ""} Photo: ${esc(photo.credit || "UND field crew")}; location data removed.`,
     });
   views.push({
     key: "above",

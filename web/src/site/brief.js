@@ -4,7 +4,7 @@
 import { LEVEL } from "../lib/decisions.js";
 import { esc } from "./util.js";
 
-const ORDER = ["status", "priority", "ground", "mapped", "outlook", "access", "winter", "design", "field", "learn", "learn-cal", "position", "confidence"];
+const ORDER = ["status", "priority", "ground", "mapped", "outlook", "access", "winter", "design", "field", "learn", "learn-cal", "sensors", "position", "confidence"];
 const LABELS = {
   status: "Station",
   priority: "Maintenance",
@@ -17,6 +17,7 @@ const LABELS = {
   field: "Field conditions",
   learn: "Expert input",
   "learn-cal": "Outlook ranges",
+  sensors: "Sensor depths",
   position: "Position",
   confidence: "How sure",
 };

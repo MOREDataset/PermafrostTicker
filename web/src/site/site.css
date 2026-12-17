@@ -215,7 +215,9 @@ ol.questions { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap
 table.verify td .vs { color: var(--ink-2); font-size: 11.5px; }
 table.verify th[scope="row"] { white-space: nowrap; }
 table.verify td.na { color: var(--ink-2); }
-table.verify th .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+table.verify th .sw, table.sensors th .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+table.sensors th[scope="row"] { white-space: nowrap; }
+ul.sensor-notes { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; display: grid; gap: 4px; max-width: 90ch; }
 .lv { font-weight: 700; font-size: 12px; white-space: nowrap; }
 .lv-act { color: #ff9b94; } .lv-watch { color: #ffc46b; } .lv-ok { color: #7ee19d; }
 .how-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }

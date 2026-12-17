@@ -19,6 +19,12 @@ export const getPhotos = () =>
     return Object.fromEntries(
       list
         .filter((p) => p?.id && p?.file)
-        .map((p) => [p.id, { ...p, url: asset(`photos/${p.file}`), small: asset(`photos/${p.small || p.file.replace(/\.jpg$/i, "_640.jpg")}`) }]),
+        .map((p) => [p.id, { ...p, url: asset(`photos/${p.file}`), small: asset(`photos/${p.small || p.file_small || p.file.replace(/\.jpg$/i, "_640.jpg")}`) }]),
     );
   }));
+
+/** "2026-09-21" -> "21 Sep 2026" (dates in sentences). */
+export const photoDate = (ymd) => {
+  const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return /^\d{4}-\d{2}-\d{2}/.test(ymd || "") ? `${Number(ymd.slice(8, 10))} ${M[Number(ymd.slice(5, 7)) - 1]} ${ymd.slice(0, 4)}` : ymd || "";
+};

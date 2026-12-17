@@ -106,7 +106,7 @@ nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-con
 /* ---- the picture at the top: field photo and the site from above */
 .col-media { margin: 0; padding: 10px 14px 4px; }
 .col-media figcaption { font-size: 11px; color: var(--ink-2); margin-top: 4px; line-height: 1.35; }
-.col-media .photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; display: block; background: #111a2e; }
+.col-media .photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 35%; border-radius: 10px; display: block; background: #111a2e; }
 /* ---- jump links to the four layers, kept in view while the column scrolls */
 .col-nav { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 14px; background: rgba(9, 16, 32, 0.96); border-bottom: 1px solid var(--line); }
 #col-body { flex: none; }
