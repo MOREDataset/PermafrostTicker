@@ -22,6 +22,13 @@ export function batteryColumn(names) {
   return names.find((n) => /^batt.*v/i.test(n) && !/min|max/i.test(n)) || null;
 }
 
+/** Name of the second air temperature column in quarter-hour rows, if there is one with data. */
+export function secondaryAirColumn(rows) {
+  const names = Object.keys(rows.at(-1) || {});
+  const name = names.find((n) => /^AirT_Secondary_C(_Avg)?$/.test(n)) || names.find((n) => /^AirT_?2(_C)?(_Avg)?$/.test(n));
+  return name && rows.some((r) => r[name] != null) ? name : null;
+}
+
 const round = (v, d = 2) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 
 function stats(vals) {
@@ -46,8 +53,11 @@ function stats(vals) {
  * @param {string[]} diagNames  HrlyDiag column names
  */
 export function buildRecord(st, qRows, dRows = [], diagNames = []) {
+  // the second air sensor, where the logger program records one in this table (used by the sensor checks)
+  const air2 = secondaryAirColumn(qRows);
   const vars = [
     { key: "air", col: "AirT_Primary_C" },
+    ...(air2 ? [{ key: "air2", col: air2 }] : []),
     { key: "rh", col: "RH" },
     ...st.soil_channels.map((c) => ({ key: `soil_${c.depth_cm}`, col: `SoilT_${c.channel}_C`, depth_cm: c.depth_cm })),
   ];
