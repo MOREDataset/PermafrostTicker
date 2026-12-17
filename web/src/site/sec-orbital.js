@@ -17,8 +17,8 @@ export async function orbitalSection(root, ctx) {
   const s1Box = block(root, "Sentinel-1 radar acquisitions, last 60 days", ["sat"]);
   const nisarBox = block(root, "NISAR acquisitions, last 120 days", ["sat"]);
   const lstBox = block(root, "MODIS land surface temperature, last 12 months", ["sat"], { wide: true });
-  const airBox = block(root, "Airborne", ["air"]);
-  const linkBox = block(root, "Open this point in", []);
+  const airBox = block(root, "Airborne", ["air"], { fold: true });
+  const linkBox = block(root, "Open this point in", [], { fold: true });
   report.sections.orbital = {};
 
   links(linkBox, lat, lon, alaska);

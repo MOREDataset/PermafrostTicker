@@ -35,9 +35,9 @@ export async function stationSection(root, ctx) {
   const profBox = block(root, "Ground temperature profile", ["obs", "calc"]);
   const seasonBox = block(root, "This freezing season so far", ["obs", "calc"]);
   const battBox = block(root, "Power", ["obs"], { wide: true });
-  const posBox = block(root, "Position and how it was checked", ["obs", "map"], { wide: true, id: "position" });
+  const posBox = block(root, "Position and how it was checked", ["obs", "map"], { wide: true, id: "position", fold: true });
   position(posBox, st);
-  const metaBox = block(root, "Station metadata and data access", [], { wide: true });
+  const metaBox = block(root, "Station metadata and downloads", [], { wide: true, fold: true });
   metadata(metaBox, st);
 
   // ---- latest values

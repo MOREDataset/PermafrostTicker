@@ -22,11 +22,13 @@ const KINDS = {
 export const badge = (k) => `<span class="badge k-${k}" title="${esc(KINDS[k][1])}">${KINDS[k][0]}</span>`;
 
 /** A titled block inside a section; returns the element whose innerHTML the caller fills. */
-export function block(parent, title, kinds = [], { wide = false, id = null } = {}) {
-  const el = document.createElement("div");
-  el.className = `block${wide ? " wide" : ""}`;
+export function block(parent, title, kinds = [], { wide = false, id = null, fold = false } = {}) {
+  // `fold`: reference and method blocks start folded (one line), so the decisions and data come first
+  const el = document.createElement(fold ? "details" : "div");
+  el.className = `block${wide ? " wide" : ""}${fold ? " fold" : ""}`;
   if (id) el.id = id;
-  el.innerHTML = `<h3>${esc(title)} ${kinds.map(badge).join("")}</h3><div class="block-body"><div class="loading">Loading…</div></div>`;
+  const head = `<h3>${esc(title)} ${kinds.map(badge).join("")}</h3>`;
+  el.innerHTML = `${fold ? `<summary>${head}</summary>` : head}<div class="block-body"><div class="loading">Loading…</div></div>`;
   parent.appendChild(el);
   return el.querySelector(".block-body");
 }

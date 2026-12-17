@@ -29,7 +29,7 @@ export async function learnSection(root, ctx) {
   const verBox = block(root, "How past outlooks verified", ["obs", "model", "calc"], { id: "verify" });
   const evBox = block(root, "Unusual readings and the fault model", ["obs", "calc"], { id: "faults" });
   const senBox = block(root, "How each sensor follows the air", ["obs", "calc"], { wide: true, id: "sensors" });
-  const howBox = block(root, "How the models learn", [], { wide: true, id: "learn-how" });
+  const howBox = block(root, "How the models learn", [], { wide: true, id: "learn-how", fold: true });
 
   const L = await getLearning();
   const S = L?.stations?.[st.id];

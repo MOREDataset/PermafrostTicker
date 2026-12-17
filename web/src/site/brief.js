@@ -51,7 +51,7 @@ export const briefItems = () => Object.fromEntries([...items].map(([k, v]) => [k
 
 function render() {
   if (!root) return;
-  const rows = ORDER.filter((k) => items.has(k)).map((k) => {
+  const row = (k) => {
     const it = items.get(k);
     const lv = LEVEL[it.level] || LEVEL.info;
     return `<li class="bl bl-${esc(it.level)}">
@@ -59,7 +59,16 @@ function render() {
       <span class="bl-level">${lv.label}<span class="sr-only">:</span></span>
       <span class="bl-text"><b>${esc(LABELS[k])}.</b> ${it.html ? it.text : esc(it.text)}${it.href ? ` <a class="bl-ev" href="${esc(it.href)}">Evidence<span class="sr-only"> for ${esc(LABELS[k].toLowerCase())}</span> ↓</a>` : ""}</span>
     </li>`;
-  });
+  };
+  // what needs attention first (Act, then Watch, then OK); background notes fold away
+  const rank = { act: 0, watch: 1, ok: 2 };
+  const keys = ORDER.filter((k) => items.has(k));
+  let top = keys.filter((k) => items.get(k).level in rank).sort((a, b) => rank[items.get(a).level] - rank[items.get(b).level]);
+  let notes = keys.filter((k) => !(items.get(k).level in rank));
+  if (!top.length) [top, notes] = [notes, []]; // a point with no station: the notes are the bottom line
+  const wasOpen = root.querySelector(".bl-notes")?.open;
   const waiting = [...expected].filter((k) => !items.has(k)).map((k) => LABELS[k].toLowerCase());
-  root.innerHTML = `<ul class="bl-list">${rows.join("")}</ul>${waiting.length ? `<div class="loading small">Still loading: ${esc(waiting.join(", "))}</div>` : ""}`;
+  root.innerHTML = `<ul class="bl-list">${top.map(row).join("")}</ul>
+    ${notes.length ? `<details class="bl-notes"${wasOpen ? " open" : ""}><summary>${notes.length} background note${notes.length > 1 ? "s" : ""}: ${esc(notes.map((k) => LABELS[k].toLowerCase()).join(", "))}</summary><ul class="bl-list">${notes.map(row).join("")}</ul></details>` : ""}
+    ${waiting.length ? `<div class="loading small">Still loading: ${esc(waiting.join(", "))}</div>` : ""}`;
 }
