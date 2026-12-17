@@ -6,7 +6,10 @@ name: Hourly GEOTITAN refresh
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    # Three slots an hour: GitHub delays or drops scheduled runs when Actions is busy (on 17 Dec
+    # only one of thirteen hourly runs started). A slot starts a build only when none started in
+    # the last 50 minutes, so the station server and the data providers still see about one an hour.
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -16,7 +19,13 @@ jobs:
   dispatch:
     runs-on: ubuntu-latest
     steps:
-      - name: Start the Pages build on geotitan-globe
-        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/pages.yml/dispatches" -f ref=geotitan-globe
+      - name: Start the Pages build on geotitan-globe, unless one started in the last 50 minutes
+        run: |
+          last=$(gh api "repos/${{ github.repository }}/actions/workflows/pages.yml/runs?branch=geotitan-globe&per_page=1" --jq '.workflow_runs[0].created_at // empty')
+          if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 3000 ]; then
+            echo "A build started at $last; this slot is not needed."
+            exit 0
+          fi
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/pages.yml/dispatches" -f ref=geotitan-globe
         env:
           GH_TOKEN: ${{ github.token }}
