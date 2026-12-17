@@ -5,7 +5,7 @@ import { createGlobe, idleSpin, setBase, addGraticule, ARCTIC_VIEW } from "./glo
 import { loadSatellites, altitudeKm } from "./satellites.js";
 import { initAuth, login, logout, signedIn, isPreview, currentUser } from "./auth.js";
 import { loadStationList, addStationPins, refreshLive, paintHealth, stationById, allLive } from "./stations.js";
-import { initColumn, setSatellites, openColumn, closeColumn, flyTo, esc } from "./column.js";
+import { initColumn, setSatellites, openColumn, closeColumn, flyTo, esc, reportUrl } from "./column.js";
 import { aboutHtml } from "./about.js";
 import { STATIC, snapshotTime } from "./data.js";
 import { parseLocation, toMGRS } from "./lib/coords.js";
@@ -18,11 +18,39 @@ let dialogOpener = null; // element to refocus when a dialog closes
 const BEHIND = ["topbar", "main", "column"]; // made inert while a dialog is open
 
 initTheme($("theme-toggle"));
-const viewer = createGlobe("globe");
-const redraw = () => viewer.scene.requestRender();
+// Many locked-down work computers and remote desktops have WebGL switched off. The globe then cannot
+// be drawn, but the station list, search and site reports must still work, so a failure here is caught.
+let viewer = null;
+try {
+  viewer = createGlobe("globe");
+} catch (err) {
+  console.warn("3D globe unavailable:", err?.message || err);
+}
+const GLOBE = viewer !== null;
+const redraw = () => viewer?.scene.requestRender();
 window.__geotitan = { viewer, openColumn }; // handy for debugging in the browser console
-const spin = idleSpin(viewer, { enabled: !reducedMotion() });
-initColumn(viewer, []);
+const spin = GLOBE ? idleSpin(viewer, { enabled: !reducedMotion() }) : { start() {}, stop() {}, allow() {} };
+if (GLOBE) initColumn(viewer, []);
+else showNoGlobe();
+
+/** Without WebGL: say so plainly, switch off the globe controls, and let every way in lead to the site report. */
+function showNoGlobe() {
+  document.body.classList.add("no-globe");
+  const box = document.createElement("div");
+  box.className = "no-globe-msg";
+  box.innerHTML = `<h2>The 3D globe can't be drawn on this computer</h2>
+    <p>This browser has WebGL switched off or blocked, which is common on remote desktops and managed work computers.</p>
+    <p>Everything else still works: pick a station in <b>Network status</b>, or search for coordinates, MGRS, a station ID or a place, to open its site report with the full record, models and sources.</p>`;
+  $("globe").replaceChildren(box); // also removes Cesium's own error panel
+  $("globe").setAttribute("aria-label", "Globe unavailable");
+  $("globe-help").textContent = "The 3D globe is not available in this browser. Use the station list or the search box to open a site report.";
+  for (const id of ["btn-home", "btn-motion", "btn-time", "btn-grid", "base-select"]) {
+    $(id).disabled = true;
+    $(id).title = "Needs the 3D globe (WebGL)";
+  }
+  $("hint").hidden = true;
+  $("statusbar").hidden = true;
+}
 
 // ---------------------------------------------------------------- sign-in
 const auth = await initAuth();
@@ -62,12 +90,20 @@ function renderUser() {
 
 // ---------------------------------------------------------------- stations + satellites
 const stations = await loadStationList();
-addStationPins(viewer, stations);
+if (GLOBE) addStationPins(viewer, stations);
 
 // Network status: every station in one list, most urgent first (also the keyboard way into the globe)
 let decisions = null;
 const renderNet = () =>
-  renderNetwork({ list: $("net-list"), summary: $("net-sum"), stations, live: allLive(), decisions, onOpen: (id) => go({ stationId: id }) });
+  renderNetwork({
+    list: $("net-list"),
+    summary: $("net-sum"),
+    stations,
+    live: allLive(),
+    decisions,
+    opens: GLOBE ? "open the data column" : "open the site report",
+    onOpen: (id) => go({ stationId: id }),
+  });
 renderNet();
 function setNetOpen(open) {
   $("net-toggle").setAttribute("aria-expanded", String(open));
@@ -89,7 +125,7 @@ if (signedIn()) {
       .then(([, d]) => {
         first = false;
         decisions = d;
-        paintHealth(viewer);
+        if (GLOBE) paintHealth(viewer);
         renderBanner();
         renderNet();
         redraw();
@@ -103,10 +139,13 @@ if (signedIn()) {
 } else {
   $("net-sum").textContent = "Sign in to see live values and priorities.";
 }
-const graticule = addGraticule(viewer);
+const graticule = GLOBE ? addGraticule(viewer) : null;
 
-const sats = await loadSatellites(viewer, (msg) => ($("btn-time").title = msg));
-setSatellites(sats.items);
+let sats = null;
+if (GLOBE) {
+  sats = await loadSatellites(viewer, (msg) => ($("btn-time").title = msg));
+  setSatellites(sats.items);
+}
 
 // ---------------------------------------------------------------- controls
 $("btn-home").addEventListener("click", () => {
@@ -125,7 +164,7 @@ function setRealTime(on) {
 }
 $("btn-time").addEventListener("click", () => setRealTime(!realTime));
 // People who ask their system for reduced motion get a still globe and satellites in real time.
-if (reducedMotion()) setRealTime(true);
+if (GLOBE && reducedMotion()) setRealTime(true);
 
 // Pause motion (WCAG 2.2.2): stops the spin and the satellites; the globe then draws only on demand.
 $("btn-motion").addEventListener("click", (e) => {
@@ -156,8 +195,13 @@ function go(where) {
   spin.stop();
   if (!signedIn()) {
     const st = where.stationId ? stationById(where.stationId) : null;
-    flyTo(st ? st.lat : where.lat, st ? st.lon : where.lon, 1_400_000);
+    if (GLOBE) flyTo(st ? st.lat : where.lat, st ? st.lon : where.lon, 1_400_000);
     openDialog("signin");
+    return;
+  }
+  if (!GLOBE) {
+    // no globe to open a column on: the site report has everything the column has, and more
+    window.location.assign(reportUrl(where.lat, where.lon, where.stationId));
     return;
   }
   if (narrow.matches) setNetOpen(false);
@@ -216,7 +260,7 @@ document.addEventListener("keydown", (e) => {
 
 // ---------------------------------------------------------------- status bar: satellite clock and cursor position
 const pad = (n) => String(n).padStart(2, "0");
-setInterval(() => {
+if (GLOBE) setInterval(() => {
   const d = JulianDate.toDate(viewer.clock.currentTime);
   const mon = d.toLocaleString("en", { month: "short", timeZone: "UTC" });
   $("sb-clock").textContent = `Satellites at ${d.getUTCDate()} ${mon} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC${realTime ? "" : " (60× speed)"}`;
@@ -267,12 +311,12 @@ document.addEventListener("keydown", (e) => {
   // close the top-most thing only
   if (closeDialog("about") || closeDialog("signin")) return;
   if (!$("sat-card").hidden) return void ($("sat-card").hidden = true);
-  closeColumn();
+  if (GLOBE) closeColumn();
 });
 
 // ---------------------------------------------------------------- picking
-const handler = new ScreenSpaceEventHandler(viewer.scene.canvas);
 const tooltip = $("tooltip");
+const handler = GLOBE ? new ScreenSpaceEventHandler(viewer.scene.canvas) : null;
 
 function pickedProps(pos) {
   const p = viewer.scene.pick(pos);
@@ -283,7 +327,7 @@ function pickedProps(pos) {
   return Object.fromEntries(props.propertyNames.map((k) => [k, props[k].getValue()]));
 }
 
-handler.setInputAction((move) => {
+handler?.setInputAction((move) => {
   showPosition(move.endPosition);
   const props = pickedProps(move.endPosition);
   if (!props) {
@@ -302,7 +346,7 @@ handler.setInputAction((move) => {
   tooltip.hidden = false;
 }, ScreenSpaceEventType.MOUSE_MOVE);
 
-handler.setInputAction((click) => {
+handler?.setInputAction((click) => {
   $("hint").classList.add("gone");
   tooltip.hidden = true;
   const props = pickedProps(click.position);

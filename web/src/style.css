@@ -305,3 +305,17 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 [data-theme="field"] .col-head, [data-theme="field"] .col-actions, [data-theme="field"] .col-brief { border-bottom: 2px solid #000; }
 [data-theme="field"] .brief-kv dt { color: #222; }
 [data-theme="field"] :focus-visible { outline: 3px solid #000; box-shadow: 0 0 0 6px #ffd400; }
+
+/* No WebGL: the globe area explains itself; the station list and search carry on */
+.no-globe-msg {
+  position: absolute; top: 50%; left: 50%; transform: translate(-30%, -50%);
+  max-width: 34rem; padding: 20px 24px; border-radius: 12px;
+  background: rgba(9, 16, 32, 0.92); border: 1px solid var(--line); color: var(--ink);
+}
+.no-globe-msg h2 { margin: 0 0 8px; font-size: 1.15rem; }
+.no-globe-msg p { margin: 6px 0; line-height: 1.45; }
+body.no-globe #globe { background: radial-gradient(circle at 50% 45%, #13254a 0%, #070d1c 70%); }
+body.no-globe nav button:disabled, body.no-globe select:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (max-width: 720px) { .no-globe-msg { transform: none; left: 12px; right: 12px; top: auto; bottom: 16px; } }
+[data-theme="field"] .no-globe-msg { background: #fff; color: #000; border: 1px solid #000; }
+[data-theme="field"] body.no-globe #globe { background: #fff; }
