@@ -1,0 +1,62 @@
+[
+  {
+    "id": "DYTF20",
+    "file": "DYTF20.jpg",
+    "file_small": "DYTF20_640.jpg",
+    "source_photo": "DSCN6989",
+    "taken": "2026-09-21",
+    "caption": "The DYTF20 tripod with mast, antenna, radiation shield, enclosure, solar panel and battery case in burned black-spruce shrub tundra under an overcast autumn sky.",
+    "alt": "Weather station tripod with solar panel and white enclosure in red autumn shrubs among burned spruce snags",
+    "credit": "UND field crew, 2026"
+  },
+  {
+    "id": "DBSF10",
+    "file": "DBSF10.jpg",
+    "file_small": "DBSF10_640.jpg",
+    "source_photo": "DSCN1110",
+    "taken": "2026-05-24",
+    "caption": "The old UND Site 10 before the August 2026 upgrade: a radiation shield mounted on a tree, with sensor cables in wire-mesh rodent guard, in open black-spruce forest (24 May 2026).",
+    "alt": "Old Site 10 radiation shield on a spruce trunk with mesh-guarded cables in open black-spruce forest",
+    "credit": "UND field crew, 2026"
+  },
+  {
+    "id": "DBSF27",
+    "file": "DBSF27.jpg",
+    "file_small": "DBSF27_640.jpg",
+    "source_photo": "DSCN7476",
+    "taken": "2026-10-11",
+    "caption": "The completed DBSF27 station (guyed mast, antenna, enclosure, solar panel and battery case) in snowy shrub tundra, with spruce and the Brooks Range behind, looking away from the highway.",
+    "alt": "Completed weather station in snowy willow tundra with snow-dusted spruce and a mountain peak behind",
+    "credit": "UND field crew, 2026"
+  },
+  {
+    "id": "DBNF26",
+    "file": "DBNF26.jpg",
+    "file_small": "DBNF26_640.jpg",
+    "source_photo": "DSCN7232",
+    "taken": "2026-10-04",
+    "caption": "The DBNF26 mast with antenna, enclosure, radiation shield and solar panel on dwarf-shrub tundra beside the Dalton Highway, with the snow-covered Atigun valley mountains behind.",
+    "alt": "Weather station mast with solar panel beside a highway in a snowy mountain valley under a clear blue sky",
+    "credit": "UND field crew, 2026"
+  },
+  {
+    "id": "DBNF22",
+    "file": "DBNF22.jpg",
+    "file_small": "DBNF22_640.jpg",
+    "source_photo": "DSCN7104",
+    "taken": "2026-09-24",
+    "caption": "The DBNF22 tripod, mast, antenna and enclosure on the gravel pad beside the Toolik shop, with Toolik Lake and snowy tundra behind.",
+    "alt": "Weather station tripod and mast on snowy ground next to a lake at Toolik Field Station",
+    "credit": "UND field crew, 2026"
+  },
+  {
+    "id": "DBNF23",
+    "file": "DBNF23.jpg",
+    "file_small": "DBNF23_640.jpg",
+    "source_photo": "DSCN7123",
+    "taken": "2026-09-24",
+    "caption": "The DBNF23 tripod with mast, antenna, enclosure and solar panel on open upland tundra after the first snow, with the Brooks Range foothills on the horizon.",
+    "alt": "Weather station with solar panel alone on a snow-covered upland tundra plain under heavy clouds",
+    "credit": "UND field crew, 2026"
+  }
+]
