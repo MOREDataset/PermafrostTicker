@@ -6,6 +6,7 @@ import { DEPTH_COLOURS } from "../lib/palette.js";
 import { timeChart, profileChart, attachHover } from "../lib/svgchart.js";
 import { degreeDays, nFactor, zeroDepth, zeroCurtains } from "../lib/frozen.js";
 import { esc, fmt, fmtInt, block, failed, addSource, report, download, toCsv, inOffset } from "./util.js";
+import { brief } from "./brief.js";
 
 const AKST = -9;
 const ago = (min) => (min == null ? "–" : min < 90 ? `${min} min ago` : min < 48 * 60 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} days ago`);
@@ -54,8 +55,16 @@ export async function stationSection(root, ctx) {
         Last record ${esc(l.time ? inOffset(l.time, AKST, "AKST") : "–")} (${ago(l.age_min)}).
         ${STATIC && snap ? `<span class="muted">This copy of the station files was made ${esc(inOffset(snap, AKST, "AKST"))}.</span>` : ""}</div>`;
       report.sections.station = { ...(report.sections.station || {}), id: st.id, latest: l };
+      brief("status", {
+        level: l.health === "green" ? "ok" : l.health === "orange" ? "watch" : "act",
+        text: `${l.health_reason[0].toUpperCase()}${l.health_reason.slice(1)}; last record ${l.time ? inOffset(l.time, AKST, "AKST") : "–"} (${ago(l.age_min)}), air ${fmt(l.air_c, 1, " °C")}.`,
+        href: "#station",
+      });
     })
-    .catch((e) => (now.innerHTML = failed("Live station data", e)));
+    .catch((e) => {
+      now.innerHTML = failed("Live station data", e);
+      brief("status", { level: "watch", text: `Live station data unavailable (${e.message}).`, href: "#station" });
+    });
 
   // ---- whole record
   let rec;
@@ -81,7 +90,7 @@ export async function stationSection(root, ctx) {
     const xMin = days ? hx.at(-1) - days * 86400000 : hx[0];
     const series = [{ name: "Air", colour: DEPTH_COLOURS.air, x: hx, y: H.values.air }];
     for (const d of depths) series.push({ name: `Soil ${d} cm`, colour: DEPTH_COLOURS[d], x: hx, y: H.values[`soil_${d}`] });
-    chartBox.querySelector(".chart-slot").innerHTML = timeChart({ series, xMin, yUnit: "°C", tzOffsetH: AKST, tzLabel: "AKST", height: 260, refLines: [], digits: 2 });
+    chartBox.querySelector(".chart-slot").innerHTML = timeChart({ title: `${st.id} air and soil temperature, hourly means`, series, xMin, yUnit: "°C", tzOffsetH: AKST, tzLabel: "AKST", height: 260, refLines: [], digits: 2 });
     attachHover(chartBox);
     chartBox.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", Number(b.dataset.days) === days));
   };
@@ -107,6 +116,7 @@ export async function stationSection(root, ctx) {
     const z = zeroDepth(depths, latest);
     profBox.innerHTML =
       profileChart({
+        title: `${st.id} ground temperature profile`,
         series: [
           { name: `Mean ${D.date[lastIdx]}`, colour: "#ffd166", points: pts((d) => D[`soil_${d}`].mean[lastIdx]), width: 2.4 },
           { name: "Coldest day", colour: "#74add1", points: pts(minOf), dash: "4 3", width: 1.4 },
@@ -155,6 +165,7 @@ export async function stationSection(root, ctx) {
     const lowV = 12.2;
     const warnV = 12.4;
     let html = timeChart({
+      title: `${st.id} battery voltage, hourly`,
       series: [{ name: `Battery (${B.column})`, colour: "#9fdc6a", x: B.t, y: B.volts }],
       refLines: [{ y: warnV, label: `${warnV} V getting low`, colour: "#f0a53a" }, { y: lowV, label: `${lowV} V low`, colour: "#e5534b" }],
       yUnit: "V", tzOffsetH: AKST, tzLabel: "AKST", height: 200, digits: 2,
@@ -169,6 +180,7 @@ export async function stationSection(root, ctx) {
       });
       const days = [...byDay.keys()].slice(-60);
       html += timeChart({
+        title: `${st.id} net battery charge per day`,
         series: [{ name: "Net battery charge per day (Ah)", colour: "#7aa2ff", x: days.map((d) => Date.parse(d + "T12:00:00Z")), y: days.map((d) => byDay.get(d)), gapMs: 2.5 * 86400000 }],
         refLines: [{ y: 0, colour: "#ffffff", dash: "2 3" }],
         yUnit: "Ah/day", height: 170, dateOnly: true, digits: 1,

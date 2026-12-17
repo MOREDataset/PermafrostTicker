@@ -73,6 +73,7 @@ export async function refreshLive() {
 }
 
 export const liveFor = (id) => live.get(id);
+export const allLive = () => [...live.values()];
 export const stationById = (id) => meta?.find((s) => s.id === id);
 
 export async function series(id, days = 3) {

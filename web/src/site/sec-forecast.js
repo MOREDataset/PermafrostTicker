@@ -3,6 +3,7 @@
 import { timeChart, attachHover } from "../lib/svgchart.js";
 import { esc, fmt, block, failed, getJSON, addSource, report } from "./util.js";
 import { compass } from "../lib/coords.js";
+import { brief, briefSkip } from "./brief.js";
 
 export async function forecastSection(root, ctx) {
   const { lat, lon } = ctx;
@@ -21,6 +22,7 @@ export async function forecastSection(root, ctx) {
   } catch (e) {
     tableBox.innerHTML = failed("The forecast", e);
     chartBox.innerHTML = "";
+    briefSkip("field");
     return;
   }
   addSource({ id: "forecast", name: "Open-Meteo Forecast API (best-match national and global weather models)", what: "7-day field forecast", url: "https://open-meteo.com/en/docs", doi: "10.5281/zenodo.7970649", licence: "CC BY 4.0", query: url });
@@ -47,6 +49,7 @@ export async function forecastSection(root, ctx) {
     Shaded: feels like −28 °C or colder (frostbite in 10–30 min), darker at −40 °C; gusts from 40 km/h, darker from 60. Model forecast for a grid cell, not a point; mountain winds and valley inversions can differ a lot.</div>`;
   chartBox.innerHTML =
     timeChart({
+      title: "Hourly forecast air temperature and feels-like temperature",
       series: [
         { name: "Temperature", colour: "#ffd166", x: hx, y: h.temperature_2m },
         { name: "Feels like", colour: "#74add1", x: hx, y: h.apparent_temperature, dash: "4 3" },
@@ -57,7 +60,22 @@ export async function forecastSection(root, ctx) {
       tzLabel: tzName,
       digits: 1,
     }) +
-    timeChart({ series: [{ name: "Wind speed, 10 m", colour: "#9fdc6a", x: hx, y: h.wind_speed_10m }], yUnit: "km/h", height: 140, tzOffsetH: offsetMs / 3600000, tzLabel: tzName, digits: 0 });
+    timeChart({ title: "Hourly forecast wind speed at 10 m", series: [{ name: "Wind speed, 10 m", colour: "#9fdc6a", x: hx, y: h.wind_speed_10m }], yUnit: "km/h", height: 140, tzOffsetH: offsetMs / 3600000, tzLabel: tzName, digits: 0 });
   attachHover(chartBox);
   report.sections.forecast = { source: "Open-Meteo best match", timezone: j.timezone, daily: d };
+  // the hardest conditions of the week, for the bottom line
+  const minIdx = d.apparent_temperature_min.reduce((b, v, i) => (v != null && (b < 0 || v < d.apparent_temperature_min[b]) ? i : b), -1);
+  const gustIdx = d.wind_gusts_10m_max.reduce((b, v, i) => (v != null && (b < 0 || v > d.wind_gusts_10m_max[b]) ? i : b), -1);
+  if (minIdx >= 0) {
+    const feel = d.apparent_temperature_min[minIdx];
+    const gust = gustIdx >= 0 ? d.wind_gusts_10m_max[gustIdx] : null;
+    const snow = d.snowfall_sum.reduce((s, v) => s + (v || 0), 0);
+    brief("field", {
+      level: feel <= -40 || (gust != null && gust >= 60) ? "watch" : "info",
+      text:
+        `Coldest feels-like ${fmt(feel, 0, " °C")} on ${day(d.time[minIdx])}${feel <= -40 ? " (frostbite in under 10 minutes)" : feel <= -28 ? " (frostbite in 10–30 minutes)" : ""}` +
+        `${gust != null ? `; strongest gusts ${fmt(gust, 0, " km/h")} on ${day(d.time[gustIdx])}` : ""}; ${fmt(snow, 0, " cm")} of snow in 7 days (model forecast).`,
+      href: "#forecast",
+    });
+  } else briefSkip("field");
 }

@@ -168,6 +168,7 @@ async function modisLst(box, lat, lon) {
   const x = dates.map((d) => Date.parse(d + "T12:00:00Z"));
   box.innerHTML =
     timeChart({
+      title: "MODIS land surface temperature, 8-day composites, day and night",
       series: [
         { name: "Day LST", colour: "#fc8d59", x, y: dates.map((d) => out.LST_Day_1km.get(d) ?? null), gapMs: 17 * DAY },
         { name: "Night LST", colour: "#74add1", x, y: dates.map((d) => out.LST_Night_1km.get(d) ?? null), gapMs: 17 * DAY },

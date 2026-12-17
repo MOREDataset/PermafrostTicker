@@ -5,10 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>GEOTITAN · Arctic data column</title>
     <meta name="description" content="GEOTITAN: one data column from orbit to permafrost, on a live circum-Arctic globe." />
+    <link rel="preconnect" href="https://services.arcgisonline.com" crossorigin />
+    <link rel="preconnect" href="https://gibs.earthdata.nasa.gov" crossorigin />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230b1d3a' stroke='%237aa2ff' stroke-width='2'/%3E%3Cpath d='M16 4v24' stroke='%23ffd166' stroke-width='4'/%3E%3C/svg%3E" />
   </head>
   <body>
-    <div id="globe"></div>
+    <a class="skip" href="#net-list">Skip to the station list</a>
+    <a class="skip" href="#search-input">Skip to search</a>
 
     <header id="topbar">
       <div class="brand">
@@ -20,53 +23,74 @@
       </div>
       <form id="search" role="search" autocomplete="off">
         <input id="search-input" type="search" placeholder="Go to: 68.63, -149.59 · MGRS · station · place" aria-label="Go to coordinates, MGRS, a station ID or a place name" title="Decimal degrees, degrees-minutes-seconds, MGRS, a station ID (e.g. DBNF22) or a place name. Press / to focus." />
-        <div id="search-msg" hidden></div>
+        <div id="search-msg" role="status" aria-live="polite" hidden></div>
       </form>
-      <nav>
+      <nav aria-label="Globe controls">
         <button id="btn-home" class="ghost" title="Back to the circum-Arctic view">Arctic view</button>
+        <button id="btn-motion" class="ghost" aria-pressed="false" title="Stop the spinning globe and the moving satellites">Pause motion</button>
         <button id="btn-time" class="ghost" title="Switch satellite speed">Satellites: 60× speed</button>
         <button id="btn-grid" class="ghost on" title="Show or hide latitude and longitude lines" aria-pressed="true">Grid</button>
+        <label for="base-select" class="sr-only">Base map</label>
         <select id="base-select" title="Base map">
           <option value="esri">Base: Esri World Imagery</option>
           <option value="topo">Base: Esri World Topographic</option>
           <option value="bluemarble">Base: NASA Blue Marble</option>
         </select>
-        <button id="btn-about" class="ghost">About</button>
+        <button id="theme-toggle" class="ghost" aria-pressed="false">Field mode</button>
+        <button id="btn-about" class="ghost" aria-haspopup="dialog">About</button>
         <span id="user-box"></span>
       </nav>
     </header>
 
-    <div id="banner" hidden><span id="banner-text"></span><button id="banner-close" class="icon" title="Hide">×</button></div>
+    <main id="main">
+    <div id="globe" role="region" aria-label="3D globe of the circum-Arctic" aria-describedby="globe-help"></div>
+    <p id="globe-help" class="sr-only">The globe needs a mouse or touch. Everything on it can also be reached from the keyboard: the station list, the search box (coordinates, MGRS, a station ID or a place) and each location's site report.</p>
 
-    <div id="hint">Click anywhere on the Arctic to open its data column. Pins are the GEOTITAN Starlink-connected stations.</div>
+    <div id="banner" role="note" hidden><span id="banner-text"></span><button id="banner-close" class="icon" aria-label="Hide this notice" title="Hide">×</button></div>
 
-    <aside id="column" aria-label="Data column" hidden>
+    <section id="network" aria-labelledby="net-h">
+      <div class="net-head">
+        <h2 id="net-h">Network status</h2>
+        <button id="net-toggle" class="icon" aria-expanded="true" aria-controls="net-body" title="Show or hide the station list"><span aria-hidden="true">▾</span><span class="sr-only">Station list</span></button>
+      </div>
+      <div id="net-body">
+        <p id="net-sum" class="net-sum" role="status" aria-live="polite">Loading the stations…</p>
+        <ul id="net-list" tabindex="-1" aria-label="Stations, most urgent first"></ul>
+        <p class="net-foot">Priority comes from the hourly decision tools: battery trend, silence, sensor checks. <a id="net-method" href="#">How it is set</a></p>
+      </div>
+    </section>
+
+    <div id="hint">Select a station in Network status, or click anywhere in the Arctic, to see everything known about the ground there, from orbit to permafrost.</div>
+
+    <div id="sat-card" role="region" aria-label="Satellite" hidden></div>
+    <div id="tooltip" aria-hidden="true" hidden></div>
+    <div id="statusbar" aria-hidden="true"><span id="sb-clock"></span><span id="sb-pos"></span></div>
+    </main>
+
+    <aside id="column" aria-labelledby="col-where" hidden>
       <div class="col-head">
         <div>
           <div class="col-kicker">Data column</div>
-          <div id="col-where" class="col-where"></div>
+          <h2 id="col-where" class="col-where" tabindex="-1"></h2>
         </div>
-        <button id="col-close" class="icon" title="Close (Esc)">×</button>
+        <button id="col-close" class="icon" aria-label="Close the data column" title="Close (Esc)">×</button>
       </div>
       <div id="col-actions" class="col-actions"></div>
+      <div id="col-brief" class="col-brief" hidden></div>
       <div id="col-body"></div>
     </aside>
 
-    <div id="sat-card" hidden></div>
-    <div id="tooltip" hidden></div>
-    <div id="statusbar" aria-live="off"><span id="sb-clock"></span><span id="sb-pos"></span></div>
-
     <div id="about" class="modal" hidden>
-      <div class="modal-box">
-        <button class="icon modal-close" data-close="about" title="Close">×</button>
+      <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="about-h">
+        <button class="icon modal-close" data-close="about" aria-label="Close About" title="Close (Esc)">×</button>
         <div id="about-body"></div>
       </div>
     </div>
 
     <div id="signin" class="modal" hidden>
-      <div class="modal-box small">
-        <button class="icon modal-close" data-close="signin" title="Close">×</button>
-        <h2>Sign in to open the data column</h2>
+      <div class="modal-box small" role="dialog" aria-modal="true" aria-labelledby="signin-h">
+        <button class="icon modal-close" data-close="signin" aria-label="Close" title="Close (Esc)">×</button>
+        <h2 id="signin-h">Sign in to open the data column</h2>
         <p>The globe and satellites are open to everyone. Station data and the data layers are for signed-in GEOTITAN users.</p>
         <button id="signin-go" class="primary">Sign in</button>
       </div>
