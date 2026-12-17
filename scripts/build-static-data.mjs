@@ -7,10 +7,16 @@
 //   <ID>_record.json       whole record: hourly and daily values, completeness, battery (site report)
 //   <ID>_qtrhrly.csv       whole record, quality-controlled, quarter-hourly (download)
 //   tle.txt                satellite orbit elements
-import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+//   <ID>_era5.json         ERA5 daily air temperature, precipitation and snowfall since 1991 (site report)
+//   <ID>_era5soil.json     ERA5-Land soil temperature and snow depth, last 3 years (site report)
+// The ERA5 downloads are kept between runs in .era5-cache/ (restored by actions/cache): the history
+// once a year, the current year every 6 hours and the soil series daily, to stay well inside
+// Open-Meteo's free limits (one call counted per two weeks of data).
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { latest, fetchTle, readFullTable, STATION_BASE } from "../worker/data.js";
 import { buildRecord, recordCsv, loggerMs } from "../worker/record.js";
 import { SATELLITES } from "../web/src/satellite-catalog.js";
+import { historyUrl, soilUrl, packClimate, mergeClimate, fetchRecent } from "../web/src/lib/era5.js";
 
 const out = new URL("../dist/data/live/", import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -53,4 +59,59 @@ try {
   console.log("TLE: CelesTrak ok");
 } catch (e) {
   console.warn(`TLE: ${e.message}; the site falls back to the bundled snapshot`);
+}
+
+// ---------------------------------------------------------------- ERA5 for the stations
+const CACHE = new URL("../.era5-cache/", import.meta.url);
+mkdirSync(CACHE, { recursive: true });
+const HOUR = 3600_000;
+// age from the time saved inside the file (file times do not survive the cache reliably)
+const fresh = (file, maxAgeMs) => {
+  try {
+    return Date.now() - Date.parse(JSON.parse(readFileSync(file)).fetched) < maxAgeMs;
+  } catch {
+    return false;
+  }
+};
+async function getJSON(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(90_000) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || j?.error) throw new Error(j?.reason || `HTTP ${r.status}`);
+  return j;
+}
+let limited = false;
+for (const st of stations) {
+  if (limited) break;
+  const year = new Date().getUTCFullYear();
+  const histFile = new URL(`${st.id}_hist_${year}.json`, CACHE);
+  const recFile = new URL(`${st.id}_recent.json`, CACHE);
+  const soilFile = new URL(`${st.id}_soil.json`, CACHE);
+  try {
+    if (!existsSync(histFile)) {
+      writeFileSync(histFile, JSON.stringify(packClimate(await getJSON(historyUrl(st.lat, st.lon)))));
+      console.log(`${st.id}: ERA5 history downloaded`);
+    }
+    if (!fresh(recFile, 6 * HOUR)) writeFileSync(recFile, JSON.stringify({ ...(await fetchRecent(getJSON, st.lat, st.lon)), fetched: new Date().toISOString() }));
+    if (!fresh(soilFile, 24 * HOUR)) {
+      const url = soilUrl(st.lat, st.lon);
+      const j = await getJSON(url);
+      writeFileSync(soilFile, JSON.stringify({ url, daily: j.daily, fetched: new Date().toISOString() }));
+    }
+  } catch (e) {
+    console.warn(`${st.id}: ERA5 download failed: ${e.message}`);
+    if (/limit/i.test(e.message)) limited = true;
+  }
+  try {
+    if (existsSync(histFile) && existsSync(recFile)) {
+      const hist = JSON.parse(readFileSync(histFile));
+      const rec = JSON.parse(readFileSync(recFile));
+      const { fetched, ...recent } = rec;
+      const merged = { ...mergeClimate(hist, recent, st.lat, st.lon), fetched };
+      writeFileSync(new URL(`${st.id}_era5.json`, out), JSON.stringify(merged));
+      console.log(`${st.id}: ERA5 ${merged.time[0]} to ${merged.time.at(-1)} (${merged.time.length} days)`);
+    }
+    if (existsSync(soilFile)) writeFileSync(new URL(`${st.id}_era5soil.json`, out), readFileSync(soilFile));
+  } catch (e) {
+    console.warn(`${st.id}: ERA5 files not written: ${e.message}`);
+  }
 }

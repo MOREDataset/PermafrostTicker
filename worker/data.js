@@ -152,7 +152,7 @@ export async function series(st, days) {
 // These URLs are public and also called straight from the browser on the GitHub Pages build.
 export const ASF_KINDS = {
   s1: { platform: "SENTINEL-1", processingLevel: "GRD_HD", days: 45 },
-  nisar: { dataset: "NISAR", days: 120 },
+  nisar: { dataset: "NISAR", processingLevel: "RRSD", days: 120 }, // raw (L0B) products: one per acquisition, newest first; skips ancillary files
   uavsar: { platform: "UAVSAR", processingLevel: "PROJECTED" },
 };
 
@@ -180,7 +180,8 @@ export function asfScenes(gj) {
       footprint: f.geometry || null,
     };
   });
-  return scenes.sort((a, b) => (a.time < b.time ? 1 : -1));
+  // ancillary products (e.g. NISAR's ECMWF_SMST files) carry no acquisition time: leave them out
+  return scenes.filter((s) => s.time && !Number.isNaN(Date.parse(s.time))).sort((a, b) => (a.time < b.time ? 1 : -1));
 }
 
 export function soilUrl(lat, lon, props = ["clay", "sand", "soc", "bdod"]) {
