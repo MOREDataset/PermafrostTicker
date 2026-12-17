@@ -98,12 +98,33 @@ export function createGlobe(container) {
   viewer.scene.globe.enableLighting = false;
   viewer.scene.screenSpaceCameraController.minimumZoomDistance = 2_000;
   viewer.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
-  viewer.imageryLayers.add(new ImageryLayer(polarCap())); // stays just above the base map
+  const cap = new ImageryLayer(polarCap());
+  viewer.imageryLayers.add(cap); // stays just above the base map
+  caps.set(viewer, cap);
+  styleCap(viewer, "esri");
   viewer.camera.setView(ARCTIC_VIEW);
   return viewer;
 }
 
 const BASES = { esri: esriImagery, topo: esriTopo, bluemarble: blueMarble };
+
+// How the polar cap blends with each base map: Blue Marble is tinted towards the lighter Esri ocean,
+// and the pale topographic map gets a matching flat ocean colour instead of imagery.
+const caps = new WeakMap();
+const CAP_STYLE = {
+  esri: { show: true, hue: 0.14, brightness: 1.6, saturation: 1, contrast: 0.75, ocean: "#0b1d3a" },
+  topo: { show: false, ocean: "#c9dfee" },
+  bluemarble: { show: true, hue: 0, brightness: 1, saturation: 1, contrast: 1, ocean: "#0b1d3a" },
+};
+function styleCap(viewer, which) {
+  const st = CAP_STYLE[which] || CAP_STYLE.esri;
+  const cap = caps.get(viewer);
+  if (cap) {
+    cap.show = st.show;
+    if (st.show) Object.assign(cap, { hue: st.hue, brightness: st.brightness, saturation: st.saturation, contrast: st.contrast });
+  }
+  viewer.scene.globe.baseColor = Color.fromCssColorString(st.ocean);
+}
 
 export function setBase(viewer, which) {
   const layers = viewer.imageryLayers;
@@ -111,6 +132,7 @@ export function setBase(viewer, which) {
   const next = new ImageryLayer((BASES[which] || esriImagery)());
   layers.add(next, 0);
   layers.remove(base, true);
+  styleCap(viewer, which);
 }
 
 /**

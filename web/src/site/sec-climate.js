@@ -10,25 +10,19 @@ const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
 const F = (cd) => cd * 1.8; // °C·days to °F·days
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/**
+ * Daily ERA5 air temperature, precipitation and snowfall since 1991. Open-Meteo counts a request
+ * by its length (one call per two weeks of data), so the years up to last 31 December are kept in
+ * the browser for 120 days and only the current year is asked for again (twice a day at most).
+ */
 async function era5Daily(lat, lon) {
-  const key = `era5:${lat.toFixed(3)},${lon.toFixed(3)}`;
-  const hit = cacheGet(key, 3 * 86400000);
-  if (hit) return hit;
-  const q = (end) =>
-    `${ARCHIVE}?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&start_date=1991-01-01&end_date=${end}` +
+  const DAY = 86400000;
+  const where = `${lat.toFixed(3)},${lon.toFixed(3)}`;
+  const q = (start, end) =>
+    `${ARCHIVE}?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&start_date=${start}&end_date=${end}` +
     `&daily=temperature_2m_mean,precipitation_sum,snowfall_sum&models=era5_seamless&timezone=auto`;
-  let url = q(ymd(Date.now() - 2 * 86400000));
-  let j;
-  try {
-    j = await getJSON(url, { timeout: 60000 });
-  } catch (e) {
-    if (/limit/i.test(e.message)) throw e;
-    url = q(ymd(Date.now() - 8 * 86400000));
-    j = await getJSON(url, { timeout: 60000 });
-  }
   const r1 = (a) => a.map((v) => (v == null ? null : Math.round(v * 10) / 10));
-  const v = {
-    url,
+  const pack = (j) => ({
     lat: j.latitude,
     lon: j.longitude,
     elevation: j.elevation,
@@ -37,9 +31,38 @@ async function era5Daily(lat, lon) {
     t: r1(j.daily.temperature_2m_mean),
     p: r1(j.daily.precipitation_sum),
     s: r1(j.daily.snowfall_sum),
+  });
+  const year = new Date().getUTCFullYear();
+  const histKey = `era5h:${where}:${year}`;
+  let hist = cacheGet(histKey, 120 * DAY);
+  if (!hist) {
+    hist = pack(await getJSON(q("1991-01-01", `${year - 1}-12-31`), { timeout: 60000 }));
+    cacheSet(histKey, hist);
+  }
+  const recKey = `era5r:${where}`;
+  let rec = cacheGet(recKey, DAY / 2);
+  if (!rec) {
+    const split = `${year}-01-01`;
+    const empty = (end) => ({ time: [], t: [], p: [], s: [], end });
+    // the newest ERA5 days arrive with a lag: try two days back, then eight
+    let end = ymd(Date.now() - 2 * DAY);
+    try {
+      rec = end < split ? empty(end) : { ...pack(await getJSON(q(split, end), { timeout: 30000 })), end };
+    } catch (e) {
+      if (/limit/i.test(e.message)) throw e;
+      end = ymd(Date.now() - 8 * DAY);
+      rec = end < split ? empty(end) : { ...pack(await getJSON(q(split, end), { timeout: 30000 })), end };
+    }
+    cacheSet(recKey, rec);
+  }
+  return {
+    ...hist,
+    url: q("1991-01-01", rec.end), // one request that reproduces the whole series
+    time: [...hist.time, ...rec.time],
+    t: [...hist.t, ...rec.t],
+    p: [...hist.p, ...rec.p],
+    s: [...hist.s, ...rec.s],
   };
-  cacheSet(key, v);
-  return v;
 }
 
 export async function climateSection(root, ctx) {
