@@ -52,7 +52,7 @@ console.log(`Dalton Highway: ${road?.elements?.length ?? 0} ways, ${segs.length}
 const feats = await overpass(`[out:json][timeout:60];(node["natural"="saddle"](67.9,-150.2,68.4,-149.0);nwr["name"~"Toolik",i](68.5,-149.9,68.8,-149.3););out center tags;`);
 for (const e of feats?.elements || []) console.log("feature:", e.tags?.name, e.lat ?? e.center?.lat, e.lon ?? e.center?.lon, e.tags?.ele ?? "", e.tags?.natural ?? e.tags?.amenity ?? e.tags?.building ?? "");
 // 2. Each candidate: nearest road point, elevation there and at the candidate, named places within 3 km
-for (const [name, lat, lon, elevFt] of C) {
+for (const [name, lat, lon, elevFt] of (process.env.SKIP_CANDIDATES ? [] : C)) {
   const L = local(lat, lon), p = [0, 0];
   let best = [Infinity];
   for (const [a, b] of segs) { const d = segDist(p, L(a.lat, a.lon), L(b.lat, b.lon)); if (d[0] < best[0]) best = d; }
@@ -67,6 +67,8 @@ for (const [name, lat, lon, elevFt] of C) {
   console.log(JSON.stringify(row));
   await sleep(1000);
 }
+const near = segs.filter(([a]) => a.lat > 68.04 && a.lat < 68.24).map(([a]) => [+a.lat.toFixed(5), +a.lon.toFixed(5)]);
+console.log("ROADPTS " + JSON.stringify(near));
 // 3. Elevation profile along the road near Atigun Pass (DBNF26): every ~250 m between 68.05 and 68.25 N
 const along = segs.filter(([a, b]) => Math.min(a.lat, b.lat) > 68.03 && Math.max(a.lat, b.lat) < 68.27);
 const prof = [];
