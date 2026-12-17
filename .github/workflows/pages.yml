@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  issues: read # expert answers to the site's quality questions are GitHub issues titled [QC label]
   pages: write
   id-token: write
 
@@ -44,8 +45,10 @@ jobs:
           path: .era5-cache
           key: era5-restore-only
           restore-keys: era5-
-      - name: Fetch station data, satellite orbits and ERA5
+      - name: Fetch station data, satellite orbits and ERA5; run the decision tools and the learning step
         run: node scripts/build-static-data.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Save the ERA5 cache
         if: always()
         continue-on-error: true

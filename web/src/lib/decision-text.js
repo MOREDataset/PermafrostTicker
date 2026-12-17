@@ -141,3 +141,68 @@ export function headlineSoil(soil) {
   const ok = (soil || []).filter((s) => s.forecast?.days?.length);
   return ok.find((s) => s.depth_cm === 30) || ok.at(-1) || null;
 }
+
+/**
+ * The station at a glance: four short tiles (power, ground now, next two weeks, winter access), each
+ * with a value of a few words, one line of context and a level (act, watch, ok or info) that the
+ * tile shows with a symbol as well as a colour. The full sentences above stay in the details.
+ */
+export function glanceTiles(st, d, l = null) {
+  const tiles = [];
+  // ---- power
+  const b = d?.battery;
+  const v = l?.batt_v ?? b?.latest_v ?? null;
+  const silent = l?.age_min != null && l.age_min > 6 * 60;
+  let pw = { key: "power", label: "Power", value: v != null ? `${v.toFixed(2)} V` : "–", sub: "no trend yet", level: "info" };
+  if (silent) pw = { ...pw, sub: `silent for ${ageText(l.age_min)}`, level: "act" };
+  else if (b?.status === "declining") {
+    const c = b.to_cutoff;
+    const mv = Math.round(Math.abs(b.slope_v_per_day) * 1000);
+    if (c?.already) pw = { ...pw, sub: `at or below ${(b.thresholds?.cutoff_v ?? 11).toFixed(1)} V`, level: "act" };
+    else if (c?.days != null && c.days <= 60) pw = { ...pw, sub: `−${mv} mV a day · ${(b.thresholds?.cutoff_v ?? 11).toFixed(0)} V in about ${c.days} days`, level: c.days <= 14 ? "act" : "watch" };
+    else pw = { ...pw, sub: `−${mv} mV a day, slowly`, level: v != null && v < 12.2 ? "watch" : "ok" };
+  } else if (b?.status && b.status !== "unknown") pw = { ...pw, sub: b.status, level: v != null && v < 12.2 ? "watch" : "ok" };
+  tiles.push(pw);
+
+  // ---- ground now
+  const pts = (st.soil_channels || []).map((c) => ({ d: c.depth_cm, t: l?.soil_c?.[c.depth_cm] ?? null })).filter((p) => p.t != null && Number.isFinite(p.t));
+  if (pts.length) {
+    const near = (t) => Math.abs(t) <= 0.5;
+    const deep = pts.at(-1);
+    let value;
+    if (pts.every((p) => near(p.t))) value = "Near 0 °C";
+    else if (pts.every((p) => p.t < 0)) value = pts.some((p) => near(p.t)) ? `Freezing, to ${deep.d} cm` : `Frozen to ${deep.d} cm`;
+    else if (pts.every((p) => p.t > 0)) value = `Thawed to ${deep.d} cm`;
+    else {
+      const z = zeroDepth(pts.map((p) => p.d), pts.map((p) => p.t));
+      value = z.depth_cm != null ? `0 °C at ~${Math.round(z.depth_cm)} cm` : "Mixed";
+    }
+    tiles.push({ key: "ground", label: silent ? "Ground (last record)" : "Ground now", value, sub: `${n1(deep.t)} °C at ${deep.d} cm`, level: "info" });
+  }
+
+  // ---- next two weeks at the headline depth
+  const h = headlineSoil(d?.soil);
+  if (h) {
+    const f = h.forecast;
+    const end = f.days.at(-1);
+    if (curtainHeld(h)) tiles.push({ key: "outlook", label: `${h.depth_cm} cm outlook`, value: "Held near 0 °C", sub: `zero curtain for ${h.zero_curtain.days} days`, level: "info" });
+    else
+      tiles.push({
+        key: "outlook",
+        label: `${h.depth_cm} cm, next 2 weeks`,
+        value: `${n1(end.p50)} °C by ${dayMonth(end.date)}`,
+        sub: end.p90 - end.p10 >= 0.2 ? `80% range ${n1(end.p10)} to ${n1(end.p90)} °C` : `now ${n1(f.last_obs_c)} °C`,
+        level: "info",
+      });
+  }
+
+  // ---- winter access (DNR criteria)
+  const a = d?.access;
+  if (a?.soil?.available) {
+    const c = a.criteria;
+    const value = a.both_met ? "Both criteria met" : a.soil.met ? "Soil met, snow not" : "Not yet";
+    const sub = a.soil.met ? `snow ${a.snow?.model_cm != null ? `${Math.round(a.snow.model_cm)} cm (model)` : "unknown"}, needs ${c.snow_cm} cm` : `${c.depth_cm} cm at ${n1(a.soil.latest_c)} °C, needs ${n0(c.soil_c)} °C`;
+    tiles.push({ key: "access", label: "Tundra access", value, sub, level: accessLevel(a) });
+  }
+  return tiles;
+}

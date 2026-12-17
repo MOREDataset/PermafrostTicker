@@ -1,5 +1,6 @@
 // GEOTITAN site report: everything the project can say about one point, on one printable page.
 // Opened from the data column on the globe as site.html?station=ID or site.html?lat=..&lon=..
+import "../shared.css";
 import "./site.css";
 import { initAuth, signedIn, login } from "../auth.js";
 import { asset, STATIC, getLive } from "../data.js";
@@ -13,6 +14,10 @@ import { groundSection } from "./sec-ground.js";
 import { orbitalSection } from "./sec-orbital.js";
 import { forecastSection } from "./sec-forecast.js";
 import { decisionSection } from "./sec-decide.js";
+import { learnSection } from "./sec-learn.js";
+import { getPhotos } from "../lib/learning.js";
+import { aerialHtml, fitZoom, ESRI_CREDIT } from "../lib/aerial.js";
+import { STRATA_STYLE } from "../lib/strata.js";
 import { sourcesHtml, citation } from "./sources.js";
 import { briefInit, brief, briefItems } from "./brief.js";
 import { initTheme } from "../lib/theme.js";
@@ -71,17 +76,25 @@ function render() {
   const coordRow = (label, value, copyText = value) =>
     `<dt>${label}</dt><dd><span class="mono">${esc(value)}</span>${copyText ? ` <button class="copy" data-copy="${esc(copyText)}" title="Copy">⧉</button>` : ""}</dd>`;
 
+  const kick = (k, what) => `<div class="sec-kicker c-${k}"><span class="dot" aria-hidden="true"></span>${esc(STRATA_STYLE[k].label)}${what ? ` · ${esc(what)}` : ""}</div>`;
+  const chip = (k, href, label) => `<a href="${href}" class="tc c-${k}"><span class="dot" aria-hidden="true"></span>${label}</a>`;
   main.innerHTML = `
   <section class="card hero" aria-labelledby="rp-title">
-    <div class="kicker">Site report · GEOTITAN data column</div>
-    <h1 id="rp-title">${esc(title)}</h1>
-    <div class="hero-sub">${
-      st
-        ? `${esc(st.name)} · weather and soil station online through ${esc(st.connectivity)} · elevation ${fmtInt(st.elev_ft)} ft (${fmtInt(st.elev_ft * 0.3048)} m) as surveyed`
-        : `Clicked location · nearest GEOTITAN station ${esc(near.s.id)}, ${near.km.toFixed(1)} km ${near.dir}`
-    }</div>
-    ${st?.location_note ? `<div class="flag">Location: ${esc(st.location_note)}</div>` : ""}
-    ${st?.depth_unverified ? `<div class="flag">Soil sensor depths unverified: ${esc(st.depth_unverified)}.</div>` : ""}
+    <div class="hero-grid">
+      <div class="hero-text">
+        <div class="kicker">Site report · GEOTITAN data column</div>
+        <h1 id="rp-title">${esc(title)}</h1>
+        <div class="hero-sub">${
+          st
+            ? `${esc(st.name)} · weather and soil station online through ${esc(st.connectivity)} · elevation ${fmtInt(st.elev_ft)} ft (${fmtInt(st.elev_ft * 0.3048)} m)${st.position?.status === "listed" ? " as surveyed" : ` from ${esc(st.position?.elev_source || "the station list")}`}`
+            : `Clicked location · nearest GEOTITAN station ${esc(near.s.id)}, ${near.km.toFixed(1)} km ${near.dir}`
+        }</div>
+        ${st?.location_note ? `<div class="flag">Location: ${esc(st.location_note)}${st.position?.listed ? ` <a href="#position">Evidence ↓</a>` : ""}</div>` : ""}
+        ${st?.depth_unverified ? `<div class="flag">Soil sensor depths unverified: ${esc(st.depth_unverified)}.</div>` : ""}
+        <p class="hero-key">Colours mark the layers of the data column throughout this report: ${["surface", "subsurface", "orbital", "climate", "decide", "learn"].map((k) => `<span class="chip c-${k}"><span class="dot" aria-hidden="true"></span>${esc(STRATA_STYLE[k].label)}</span>`).join(" ")}</p>
+      </div>
+      <figure class="hero-media" id="hero-media" aria-label="Pictures of this place"></figure>
+    </div>
     <div class="facts">
       <div class="fact">
         <h2 class="fact-h">Coordinates (WGS84)</h2>
@@ -104,31 +117,35 @@ function render() {
     <div id="brief-body"></div>
   </section>
   <nav class="toc" aria-label="Report sections">
-    <span class="toc-group" aria-hidden="true">Brief</span><a href="#brief">Bottom line</a><a href="#decide">Decision support</a>
-    <span class="toc-group" aria-hidden="true">Evidence</span><a href="#station">${st ? "Station" : "Nearest station"}</a><a href="#climate">Climate &amp; design</a><a href="#ground">Ground</a>
-    <a href="#orbital">Satellites</a><a href="#forecast">Field forecast</a><a href="#sources">Sources</a>
+    <a href="#brief" class="tc">Bottom line</a>${chip("decide", "#decide", "Decisions")}${chip("learn", "#learn", "Learning")}${chip("surface", "#station", st ? "Station" : "Nearest station")}${chip("surface", "#forecast", "Field forecast")}${chip("subsurface", "#ground", "Ground")}${chip("climate", "#climate", "Climate &amp; design")}${chip("orbital", "#orbital", "Satellites")}<a href="#sources" class="tc">Sources</a>
   </nav>
-  <section class="card sec decide" id="decide" aria-labelledby="h-decide"><h2 id="h-decide"><span class="glyph" aria-hidden="true">🧭</span> Decision support</h2>
+  <section class="card sec decide" id="decide" aria-labelledby="h-decide">${kick("decide", "for planning")}<h2 id="h-decide"><span class="glyph" aria-hidden="true">🧭</span> Decision support</h2>
     <p class="lead why">${st ? "Forward-looking tools for planning: which station needs a visit first, how the ground temperature will move over the next two weeks, and when the soil meets the winter-access criterion. They are statistical models trained on this station's own record, and each one shows how well it did on past days." : "Forward-looking tools that learn from a station's own record."}</p>
     <div class="sec-body"></div></section>
-  <section class="card sec surface" id="station" aria-labelledby="h-station"><h2 id="h-station"><span class="glyph" aria-hidden="true">📡</span> Surface · ${st ? "station record" : "nearest station"}</h2>
+  <section class="card sec learn" id="learn" aria-labelledby="h-learn">${kick("learn", "models that improve every hour")}<h2 id="h-learn"><span class="glyph" aria-hidden="true">🧠</span> Learning loop</h2>
+    <p class="lead why">${st ? "The models behind the decision tools keep score of their own outlooks, correct their uncertainty ranges from that score, and ask a person about the readings they are least sure of. Your answer changes the next hourly run." : "How the station models learn from their own record and from expert answers."}</p>
+    <div class="sec-body"></div></section>
+  <section class="card sec surface" id="station" aria-labelledby="h-station">${kick("surface", "measured at the station")}<h2 id="h-station"><span class="glyph" aria-hidden="true">📡</span> ${st ? "Station record" : "Nearest station"}</h2>
     ${st ? `<p class="lead why">What the station measured: air and soil temperatures every 15 minutes since installation, quality-controlled, with the ground temperature profile, this season's degree-days and the battery.</p>` : ""}
     <div class="sec-body"></div></section>
-  <section class="card sec climate" id="climate" aria-labelledby="h-climate"><h2 id="h-climate"><span class="glyph" aria-hidden="true">🌡</span> Climate since 1991 and design freezing and thawing indices</h2>
-    <p class="lead why">How cold the winters and how warm the summers are here, and how that is changing. These are the numbers that set foundation depth, insulation and frost protection in cold-regions design.</p>
+  <section class="card sec surface" id="forecast" aria-labelledby="h-forecast">${kick("surface", "weather model")}<h2 id="h-forecast"><span class="glyph" aria-hidden="true">❄</span> Field forecast, next 7 days</h2>
+    <p class="lead why">Cold, wind chill, wind and snow for planning field work and station visits.</p>
     <div class="sec-body"></div></section>
-  <section class="card sec subsurface" id="ground" aria-labelledby="h-ground"><h2 id="h-ground"><span class="glyph" aria-hidden="true">⛏</span> Subsurface · ground and permafrost</h2>
+  <section class="card sec subsurface" id="ground" aria-labelledby="h-ground">${kick("subsurface", "maps and soil models")}<h2 id="h-ground"><span class="glyph" aria-hidden="true">⛏</span> Ground and permafrost</h2>
     <p class="lead why">What the ground is likely made of and how deep frost and thaw can reach: mapped permafrost and ground ice, the modelled soil profile, and a thaw and frost depth estimate you can adjust.</p>
     <div class="sec-body"></div></section>
-  <section class="card sec orbital" id="orbital" aria-labelledby="h-orbital"><h2 id="h-orbital"><span class="glyph" aria-hidden="true">🛰</span> Orbital and airborne</h2>
-    <p class="lead why">When Earth-observation satellites can see this point, which radar scenes already cover it, and what satellites measured at the surface.</p>
+  <section class="card sec climate" id="climate" aria-labelledby="h-climate">${kick("climate", "ERA5 reanalysis since 1991")}<h2 id="h-climate"><span class="glyph" aria-hidden="true">🌡</span> Climate and design freezing and thawing indices</h2>
+    <p class="lead why">How cold the winters and how warm the summers are here, and how that is changing. These are the numbers that set foundation depth, insulation and frost protection in cold-regions design.</p>
     <div class="sec-body"></div></section>
-  <section class="card sec surface" id="forecast" aria-labelledby="h-forecast"><h2 id="h-forecast"><span class="glyph" aria-hidden="true">❄</span> Field forecast, next 7 days</h2>
-    <p class="lead why">Cold, wind chill, wind and snow for planning field work and station visits.</p>
+  <section class="card sec orbital" id="orbital" aria-labelledby="h-orbital">${kick("orbital", "and airborne")}<h2 id="h-orbital"><span class="glyph" aria-hidden="true">🛰</span> Satellites and airborne surveys</h2>
+    <p class="lead why">When Earth-observation satellites can see this point, which radar scenes already cover it, and what satellites measured at the surface.</p>
     <div class="sec-body"></div></section>
   <section class="card sec" id="sources" aria-labelledby="h-sources"><h2 id="h-sources">Methods, sources and citation</h2><div class="sec-body"></div></section>`;
 
   briefInit($("brief-body"), st ? ["status", "priority", "ground", "mapped", "outlook", "access", "winter", "design", "field"] : ["status", "mapped", "winter", "design", "field"]);
+  if (st?.position?.status === "proposed")
+    brief("position", { level: "watch", text: `The marker uses the field crew's camera GPS, ${distanceKm(st.lat, st.lon, st.position.listed.lat, st.position.listed.lon).toFixed(1)} km from the station list's position, until UND confirms one of them.`, href: "#position" });
+  else if (st?.position?.status === "approximate") brief("position", { level: "info", text: "The position is approximate: the camera GPS of the old station at this site.", href: "#position" });
   brief("confidence", {
     level: "info",
     text: st
@@ -151,6 +168,8 @@ function render() {
     .then((all) => (ctx.live = all.find((x) => x.id === st?.id) || null))
     .catch(() => null)
     .finally(() => decisionSection(body("decide"), ctx));
+  learnSection(body("learn"), ctx);
+  heroMedia(lat, lon, st);
   groundSection(body("ground"), ctx, climateP);
   orbitalSection(body("orbital"), ctx);
   forecastSection(body("forecast"), ctx);
@@ -164,6 +183,60 @@ function render() {
 
   $("rp-foot").innerHTML = `<p>Generated ${esc(inOffset(report.generated, 0, "UTC"))} by the GEOTITAN ${STATIC ? "preview site (GitHub Pages)" : "site"}.
     Observed, model, map and satellite values are marked as such; check them against the sources before using them in design.</p>${footerHtml()}`;
+}
+
+// ---------------------------------------------------------------- header picture
+/** Field photo, the site from above and, where the position is in doubt, both positions on one view. */
+async function heroMedia(lat, lon, st) {
+  const fig = $("hero-media");
+  const photo = st ? (await getPhotos())[st.id] : null;
+  const views = [];
+  if (photo)
+    views.push({
+      key: "photo",
+      label: "Field photo",
+      html: `<a href="${esc(photo.url)}" target="_blank" rel="noopener"><img class="photo" src="${esc(photo.url)}" alt="${esc(photo.alt || `${st.id} station`)}" loading="lazy"></a>`,
+      caption: `${esc(photo.caption || "")}${photo.taken ? ` (${esc(photo.taken)})` : ""} Photo: ${esc(photo.credit || "UND field crew")}; location data removed.`,
+    });
+  views.push({
+    key: "above",
+    label: "From above",
+    html: aerialHtml({ lat, lon, z: st ? 16 : 15, w: 640, h: 400, markers: [{ lat, lon, kind: st ? "site" : "point" }], alt: `Satellite image around ${st ? `station ${st.id}` : "this point"}, about ${st ? "600 m" : "1.2 km"} across, ${st ? "station" : "point"} in the centre.` }),
+    caption: `${ESRI_CREDIT}. Image dates vary, so a new station may not be visible yet.`,
+  });
+  const L = st?.position?.listed;
+  if (L) {
+    const pts = [{ lat, lon }, { lat: L.lat, lon: L.lon }];
+    const z = fitZoom(pts, 640, 400, { maxZ: 16, pad: 60 });
+    const c = { lat: (lat + L.lat) / 2, lon: (lon + L.lon) / 2 };
+    views.push({
+      key: "position",
+      label: "Position check",
+      html: aerialHtml({ ...c, z, w: 640, h: 400, markers: [{ lat, lon, kind: "site", label: "Field GPS (used)" }, { lat: L.lat, lon: L.lon, kind: "listed", label: "Station list" }], alt: `Satellite image showing the field-GPS position used here and the station list's position, ${distanceKm(lat, lon, L.lat, L.lon).toFixed(1)} km apart.` }),
+      caption: `Filled marker: the field crew's camera GPS, used on this site. Dashed marker: the station list. ${ESRI_CREDIT}.`,
+    });
+  }
+  fig.innerHTML = `${views.length > 1 ? `<div class="media-tabs" role="tablist" aria-label="Pictures of this place">${views.map((v, i) => `<button role="tab" id="ht-${v.key}" aria-selected="${i === 0}" aria-controls="hp-${v.key}" tabindex="${i === 0 ? 0 : -1}" data-view="${v.key}">${v.label}</button>`).join("")}</div>` : ""}
+    ${views.map((v, i) => `<div class="media-pane" id="hp-${v.key}" ${views.length > 1 ? `role="tabpanel" aria-labelledby="ht-${v.key}"` : ""} ${i ? "hidden" : ""}>${v.html}<figcaption>${v.caption}</figcaption></div>`).join("")}`;
+  const tabs = [...fig.querySelectorAll("[role=tab]")];
+  const show = (key) =>
+    tabs.forEach((t) => {
+      const on = t.dataset.view === key;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+      fig.querySelector(`#hp-${t.dataset.view}`).hidden = !on;
+    });
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => show(t.dataset.view));
+    t.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      show(n.dataset.view);
+      n.focus();
+    });
+  });
+  // the position evidence links here
+  document.querySelector('a[href="#position"]')?.addEventListener("click", () => L && show("position"));
 }
 
 // ---------------------------------------------------------------- header facts
@@ -199,7 +272,8 @@ async function elevation(lat, lon, st, alaska) {
   const [om, usgs] = await Promise.allSettled([getJSON(omUrl), alaska ? getJSON(epqsUrl, { timeout: 30000 }) : Promise.reject(new Error("outside the US"))]);
   const rows = [];
   const out = {};
-  if (st) rows.push(`<dt>Surveyed (station list)</dt><dd>${fmtInt(st.elev_ft * 0.3048)} m · ${fmtInt(st.elev_ft)} ft</dd>`);
+  if (st) rows.push(`<dt>${st.position?.status === "listed" ? "Surveyed (station list)" : "Used here"}</dt><dd>${fmtInt(st.elev_ft * 0.3048)} m · ${fmtInt(st.elev_ft)} ft</dd>`);
+  if (st?.position?.listed) rows.push(`<dt>Station list</dt><dd>${fmtInt(st.position.listed.elev_ft * 0.3048)} m · ${fmtInt(st.position.listed.elev_ft)} ft (at its own position)</dd>`);
   if (usgs.status === "fulfilled" && Number(usgs.value?.value) > -1000) {
     const v = Number(usgs.value.value);
     out.usgs_3dep_m = +v.toFixed(1);

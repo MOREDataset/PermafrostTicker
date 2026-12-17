@@ -1,5 +1,6 @@
 import { esc } from "./lib/escape.js";
 import { ATTRIBUTION } from "./config.js";
+import { STRATA_STYLE } from "./lib/strata.js";
 
 export function aboutHtml(stations) {
   const rows = stations
@@ -19,6 +20,8 @@ export function aboutHtml(stations) {
     <li><b>Researchers</b>: every number is tagged Observed, Model, Map, Satellite or Computed. The site report has the whole station record,
     35 years of climate indices, methods, model skill, sources with DOIs, and JSON and CSV downloads.</li>
   </ul>
+  <p class="about-key">Each layer keeps one colour in the column and in the site report, always next to its name and symbol:
+  ${Object.entries(STRATA_STYLE).map(([k, v]) => `<span class="chip c-${k}"><span class="dot" aria-hidden="true"></span>${esc(v.label)}</span>`).join(" ")}</p>
   <h3 id="about-tools">Decision tools (computed every hour)</h3>
   <ul>
     <li><b>Maintenance priority</b>: Act now, Act soon, Watch or OK, from silence, the battery trend and the automated sensor checks.
@@ -31,10 +34,15 @@ export function aboutHtml(stations) {
     the chance of meeting them in the next two weeks. Guidance only: DNR opens each area from its own stations.</li>
     <li><b>Automated sensor checks</b>: completeness, flat lines, spikes, depth order and departures from the model. They point at things
     to look at; they never change the data.</li>
+    <li><b>Learning loop (active learning)</b>: the models are refitted every hour. Every outlook is kept and scored once its days have been
+    measured, and the ranges of later outlooks are widened or narrowed to match how often they held. Unusual readings in the whole record get
+    a chance of being a sensor fault from a model that starts from expert rules; the readings it is least sure about become <b>questions for an
+    expert</b> in the site report. Each answer (a GitHub issue from a project member) retrains that model at the next hourly run, and confirmed
+    faults are left out of the soil models' training.</li>
   </ul>
   <h3>Strata Core: where the programme is going</h3>
   <p>The GEOTITAN programme's three Strata Core capabilities are below. This preview already runs live monitoring, automated quality
-  checks, anomaly flags and ensemble-based uncertainty in the decision tools; the rest are programme goals, not features of this site yet.</p>
+  checks, a quality-control model that learns from expert answers, anomaly flags and ensemble-based uncertainty in the decision tools; the rest are programme goals, not features of this site yet.</p>
   <div class="strata-core">
     <div><b>Data ingest and preprocessing</b>Multi-tier data ingest, encrypted data channels, AI/ML quality control, data signature tagging, live data monitoring dashboard.</div>
     <div><b>Multimodal data fusion</b>Data synchronisation, multi-input AI/ML workflows, signature-based data linking, distributed HPC processing.</div>
@@ -71,6 +79,7 @@ export function aboutHtml(stations) {
     <li>Place names: <a href="https://nominatim.org/" target="_blank" rel="noopener">OpenStreetMap Nominatim</a> (search box and site report); data © OpenStreetMap contributors (ODbL).</li>
     <li>Soil properties: <a href="https://www.isric.org/explore/soilgrids" target="_blank" rel="noopener">ISRIC SoilGrids 2.0</a> (CC-BY 4.0).</li>
     <li>Permafrost maps: Jorgenson et al. (2008), Permafrost Characteristics of Alaska; Brown et al. (2002), <a href="https://nsidc.org/data/ggd318" target="_blank" rel="noopener">IPA Circum-Arctic Map, NSIDC GGD318</a>.</li>
+    <li>Station photos: UND field crew, 2026 (location data removed). The "from above" view in the column: Esri World Imagery.</li>
     <li>Base maps: Esri World Imagery and World Topographic; NASA Blue Marble (also used for the polar cap north of 85° N). The globe is <a href="https://cesium.com/platform/cesiumjs/" target="_blank" rel="noopener">CesiumJS</a> (Apache 2.0), used without a Cesium ion account.</li>
     <li>Ensemble forecast for the ground-temperature outlook: ECMWF IFS 0.25° ensemble (51 members) through the <a href="https://open-meteo.com/en/docs/ensemble-api" target="_blank" rel="noopener">Open-Meteo Ensemble API</a>.</li>
     <li>Tundra-opening criteria: <a href="https://dnr.alaska.gov/mlw/cdn/pdf/factsheets/off-road-travel-on-the-north-slope-on-state-land.pdf" target="_blank" rel="noopener">Alaska DNR, Off-road travel on the North Slope on State land</a>.</li>

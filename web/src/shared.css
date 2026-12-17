@@ -1,0 +1,38 @@
+/* Shared by the globe and the site report: the layer colours, layer chips, and the pictures of a place
+   (tabs, the site from above with its markers and scale bar). */
+:root {
+  /* one colour per layer of the data column (web/src/lib/strata.js), always beside the layer's name and symbol;
+     each at least 7:1 against the dark panels */
+  --c-orbital: #7cb7ff; --c-airborne: #c4a3ff; --c-surface: #6ad48f; --c-subsurface: #e8a065;
+  --c-climate: #ffd166; --c-decide: #45c7c0; --c-learn: #ff8ab0;
+}
+[data-theme="field"] {
+  /* each at least 7:1 on white */
+  --c-orbital: #0b4f9c; --c-airborne: #5b2a9e; --c-surface: #08592c; --c-subsurface: #7a3b00;
+  --c-climate: #5e4a00; --c-decide: #005650; --c-learn: #9b1b4b;
+}
+.c-orbital { --k: var(--c-orbital); } .c-airborne { --k: var(--c-airborne); } .c-surface { --k: var(--c-surface); } .c-subsurface { --k: var(--c-subsurface); }
+.c-climate { --k: var(--c-climate); } .c-decide { --k: var(--c-decide); } .c-learn { --k: var(--c-learn); }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; min-height: 26px; background: rgba(255, 255, 255, 0.04); }
+.chip[class*="c-"] { border-color: color-mix(in srgb, var(--k) 60%, transparent); }
+a.chip:hover { background: rgba(255, 255, 255, 0.12); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--k, var(--ink-2)); flex: none; }
+[data-theme="field"] .chip { background: #fff; color: #000; border: 2px solid var(--k, #000); }
+[data-theme="field"] .dot { outline: 1px solid #000; }
+
+/* ---- pictures of a place */
+.media-tabs { display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap; }
+.media-tabs button { background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12px; min-height: 26px; color: var(--ink); cursor: pointer; }
+.media-tabs button[aria-selected="true"] { background: rgba(124, 183, 255, 0.22); border-color: var(--c-orbital); font-weight: 600; }
+[data-theme="field"] .media-tabs button { background: #fff; color: #000; border: 2px solid #000; }
+[data-theme="field"] .media-tabs button[aria-selected="true"] { background: #000; color: #fff; }
+.aerial { position: relative; width: 100%; overflow: hidden; border-radius: 10px; background: #111a2e; }
+.aerial img { position: absolute; max-width: none; user-select: none; pointer-events: none; }
+.aerial .mk { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; box-sizing: border-box; }
+.aerial .mk-site { background: #ffd166; border: 3px solid #071024; box-shadow: 0 0 0 2px #ffd166, 0 0 10px rgba(0, 0, 0, 0.6); }
+.aerial .mk-point { background: #fff; border: 3px solid #071024; box-shadow: 0 0 0 2px #fff; }
+.aerial .mk-listed { border: 3px dashed #fff; background: rgba(229, 83, 75, 0.45); box-shadow: 0 0 0 2px #071024; }
+.aerial .mk-l { position: absolute; left: 18px; top: -4px; white-space: nowrap; font-size: 11px; font-weight: 600; color: #fff; background: rgba(7, 16, 36, 0.88); padding: 1px 6px; border-radius: 4px; }
+.aerial-scale { position: absolute; left: 8px; bottom: 6px; font-size: 10.5px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px #000; display: flex; flex-direction: column; gap: 1px; }
+.aerial-scale span { display: block; height: 4px; border: 2px solid #fff; border-top: 0; box-shadow: 0 1px 2px #000; min-width: 20px; }
+.photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; display: block; background: #111a2e; }
