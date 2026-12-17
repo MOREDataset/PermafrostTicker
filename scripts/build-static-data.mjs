@@ -9,6 +9,8 @@
 //   tle.txt                satellite orbit elements
 //   <ID>_era5.json         ERA5 daily air temperature, precipitation and snowfall since 1991 (site report)
 //   <ID>_era5soil.json     ERA5-Land soil temperature and snow depth, last 3 years (site report)
+//   decisions.json         decision tools for every station: learned ground-temperature forecast from the
+//                          ECMWF ensemble, winter-access indicator, battery outlook, sensor checks, priority
 // The ERA5 downloads are kept between runs in .era5-cache/ (restored by actions/cache): the history
 // once a year, the current year every 6 hours and the soil series daily, to stay well inside
 // Open-Meteo's free limits (one call counted per two weeks of data).
@@ -17,6 +19,7 @@ import { latest, fetchTle, readFullTable, STATION_BASE } from "../worker/data.js
 import { buildRecord, recordCsv, loggerMs } from "../worker/record.js";
 import { SATELLITES } from "../web/src/satellite-catalog.js";
 import { historyUrl, soilUrl, packClimate, mergeClimate, fetchRecent } from "../web/src/lib/era5.js";
+import * as D from "../worker/decide.js";
 
 const out = new URL("../dist/data/live/", import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -27,10 +30,13 @@ const live = await Promise.all(stations.map(latest));
 writeFileSync(new URL("stations.json", out), JSON.stringify({ written, live }));
 for (const l of live) console.log(`${l.id}: ${l.time ?? "no data"} air ${l.air_c ?? "-"} C, batt ${l.batt_v ?? "-"} V ${l.error ?? ""}`);
 
+const records = new Map();
 for (const st of stations) {
   try {
     const [q, d] = await Promise.all([readFullTable(st.id, "QtrHrly"), readFullTable(st.id, "HrlyDiag")]);
     const record = buildRecord(st, q.rows, d.rows, d.names);
+    records.set(st.id, record);
+    if (st === stations[0]) console.log(`QtrHrly columns: ${q.names.join(", ")}`);
     record.written = written;
     record.source = { directory: `${STATION_BASE}${st.id}/data/`, files: [q.file, d.file].filter(Boolean) };
     writeFileSync(new URL(`${st.id}_record.json`, out), JSON.stringify(record));
@@ -109,7 +115,30 @@ const files = (st) => ({
   hist: new URL(`${st.id}_hist_${year}.json`, CACHE),
   rec: new URL(`${st.id}_recent.json`, CACHE),
   soil: new URL(`${st.id}_soil.json`, CACHE),
+  ens: new URL(`${st.id}_ens.json`, CACHE),
+  snow: new URL(`${st.id}_snow.json`, CACHE),
 });
+// the decision tools' forecast input: the 51-member ECMWF ensemble (daily mean air temperature,
+// 15 days ahead and 10 days back for the bias against the station; about 5 calls) every 3 hours,
+// and the model snow depth now every hour
+const ensUrl = (st) =>
+  `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${st.lat}&longitude=${st.lon}&daily=temperature_2m_mean&models=ecmwf_ifs025&forecast_days=15&past_days=10&timezone=America%2FAnchorage`;
+const snowUrl = (st) => `https://api.open-meteo.com/v1/forecast?latitude=${st.lat}&longitude=${st.lon}&hourly=snow_depth&past_days=1&forecast_days=1&timezone=GMT`;
+for (const st of stations) {
+  const f = files(st);
+  if (!fresh(f.ens, 3 * HOUR))
+    await attempt(`${st.id}: ECMWF ensemble`, async () => writeFileSync(f.ens, JSON.stringify({ url: ensUrl(st), ...(await getJSON(ensUrl(st))), fetched: new Date().toISOString() })));
+  if (!fresh(f.snow, HOUR))
+    await attempt(`${st.id}: model snow depth`, async () => {
+      const j = await getJSON(snowUrl(st));
+      const h = j.hourly;
+      let best = 0;
+      h.time.forEach((t, i) => {
+        if (Math.abs(Date.parse(t + "Z") - Date.now()) < Math.abs(Date.parse(h.time[best] + "Z") - Date.now())) best = i;
+      });
+      writeFileSync(f.snow, JSON.stringify({ url: snowUrl(st), time: h.time[best] + "Z", snow_depth_m: h.snow_depth[best], fetched: new Date().toISOString() }));
+    });
+}
 for (const st of stations) {
   const f = files(st);
   if (!fresh(f.rec, 6 * HOUR))
@@ -148,3 +177,26 @@ for (const st of stations) {
     console.warn(`${st.id}: ERA5 files not written: ${e.message}`);
   }
 }
+
+// ---------------------------------------------------------------- decision tools
+const readJson = (file) => {
+  try {
+    return JSON.parse(readFileSync(file));
+  } catch {
+    return null;
+  }
+};
+const decisions = { written, method: D.METHOD, stations: {} };
+for (const st of stations) {
+  const record = records.get(st.id);
+  if (!record) continue;
+  try {
+    const f = files(st);
+    const out = D.stationDecisions({ st, record, live: live.find((x) => x.id === st.id), ensJ: readJson(f.ens), snowJ: readJson(f.snow) });
+    decisions.stations[st.id] = out;
+    console.log(D.summaryLine(st.id, out));
+  } catch (e) {
+    console.warn(`${st.id}: decision tools failed: ${e.stack || e.message}`);
+  }
+}
+writeFileSync(new URL("decisions.json", out), JSON.stringify(decisions));
