@@ -608,21 +608,45 @@ export function sensorChecks(record, st, { now = Date.now(), models = {} } = {})
   const airRun = runs(air7, 0.001);
   if (airRun >= 6) out.push({ level: "warn", code: "air-flat", text: `Air temperature stayed exactly constant for ${airRun} hours in the last week (stuck sensor or logger?).` });
 
-  // spikes: hour-to-hour changes far outside the sensor's usual range (robust z-score)
-  const diffs = [];
-  for (let i = 1; i < air7.length; i++) if (finite(air7[i]) && finite(air7[i - 1])) diffs.push(air7[i] - air7[i - 1]);
-  if (diffs.length > 48) {
-    const med = median(diffs);
-    const mad = median(diffs.map((d) => Math.abs(d - med))) || 0.05;
-    const spikes = diffs.filter((d) => Math.abs(d - med) / (1.4826 * mad) > 10 && Math.abs(d) > 4).length;
-    if (spikes) out.push({ level: "warn", code: "air-spikes", text: `${spikes} implausibly sudden air-temperature jumps in the last week.` });
+  // jumps in air temperature. Winter inversions can change the air by several degrees in an hour,
+  // so where the station has a second air sensor a jump counts only if the two sensors disagree.
+  const step1 = (arr, i) => (finite(arr[i]) && finite(arr[i - 1]) ? arr[i] - arr[i - 1] : null);
+  const air2w = H.values.air2 ? lastWeek(H.values.air2) : null;
+  if (air2w) {
+    let odd = 0;
+    for (let i = 1; i < air7.length; i++) {
+      const a = step1(air7, i);
+      const b = step1(air2w, i);
+      if (a != null && b != null && Math.abs(a - b) > 3) odd++;
+    }
+    if (odd) out.push({ level: "warn", code: "air-spikes", text: `Air temperature: ${odd} hour-to-hour change${odd > 1 ? "s" : ""} in the last week that the second air sensor did not see (sensor or wiring?).` });
+  } else {
+    const diffs = [];
+    for (let i = 1; i < air7.length; i++) if (step1(air7, i) != null) diffs.push(step1(air7, i));
+    if (diffs.length > 48) {
+      const med = median(diffs);
+      const mad = median(diffs.map((d) => Math.abs(d - med))) || 0.05;
+      const spikes = diffs.filter((d) => Math.abs(d - med) / (1.4826 * mad) > 10 && Math.abs(d) > 6).length;
+      if (spikes) out.push({ level: "info", code: "air-spikes", text: `${spikes} sudden air-temperature change${spikes > 1 ? "s" : ""} (more than 6 °C in an hour) in the last week. Inversions can do this; with no second sensor here it cannot be checked.` });
+    }
   }
+  // jumps in soil temperature: below the surface the ground damps changes, so more than 1 °C in an
+  // hour points at a connection or sensor fault. The 0 cm sensor sits at the surface and can follow
+  // the air: it counts only jumps of more than 3 °C that the air did not make in the same direction.
   const depths = (record.variables || []).filter((v) => v.depth_cm != null).map((v) => v.depth_cm).sort((a, b) => a - b);
   for (const d of depths) {
     const s7 = lastWeek(H.values[`soil_${d}`] || []);
     let jumps = 0;
-    for (let i = 1; i < s7.length; i++) if (finite(s7[i]) && finite(s7[i - 1]) && Math.abs(s7[i] - s7[i - 1]) > (d === 0 ? 3 : 1)) jumps++;
-    if (jumps) out.push({ level: "warn", code: `soil-${d}-jumps`, text: `Soil ${d} cm: ${jumps} hour-to-hour jumps larger than ${d === 0 ? 3 : 1} °C in the last week (connection or sensor fault?).` });
+    for (let i = 1; i < s7.length; i++) {
+      const ds = step1(s7, i);
+      if (ds == null) continue;
+      if (d === 0) {
+        const da = step1(air7, i);
+        if (Math.abs(ds) > 3 && !(da != null && Math.sign(da) === Math.sign(ds) && Math.abs(da) >= Math.abs(ds) * 0.5)) jumps++;
+      } else if (Math.abs(ds) > 1) jumps++;
+    }
+    if (jumps)
+      out.push({ level: "warn", code: `soil-${d}-jumps`, text: `Soil ${d} cm: ${jumps} hour-to-hour jump${jumps > 1 ? "s" : ""} larger than ${d === 0 ? "3 °C that the air did not make" : "1 °C"} in the last week (connection or sensor fault?).` });
   }
 
   // depth order: in the freezing season the ground warms with depth, and daily swings shrink with depth
@@ -641,16 +665,21 @@ export function sensorChecks(record, st, { now = Date.now(), models = {} } = {})
         return [d, mean(a)];
       }),
     );
-    const notes = [];
+    // Daily swings must shrink with depth in the same ground, so a deeper sensor swinging more is a
+    // strong sign of mixed-up depths or channels (a check). A deeper sensor being colder can be real
+    // after freeze-back: the active layer freezes from the surface and from the permafrost below,
+    // and the middle freezes last; so that is a note for the next visit, not a fault.
+    const swing = [];
+    const order = [];
     for (let i = 0; i + 1 < depths.length; i++) {
       const a = depths[i];
       const b = depths[i + 1];
-      if (freezing && finite(m[a]) && finite(m[b]) && m[a] > m[b] + 0.3)
-        notes.push(`${a} cm is warmer than ${b} cm on average (${m[a].toFixed(1)} vs ${m[b].toFixed(1)} °C), the reverse of the usual winter profile`);
-      if (finite(amp[a]) && finite(amp[b]) && amp[b] > 1.5 * amp[a] + 0.1)
-        notes.push(`the ${b} cm sensor swings more each day than the ${a} cm one (${amp[b].toFixed(2)} vs ${amp[a].toFixed(2)} °C)`);
+      if (freezing && finite(m[a]) && finite(m[b]) && m[a] > m[b] + 0.3) order.push(`${a} cm is warmer than ${b} cm on average (${m[a].toFixed(1)} vs ${m[b].toFixed(1)} °C)`);
+      if (finite(amp[a]) && finite(amp[b]) && amp[b] > 1.5 * amp[a] + 0.1) swing.push(`the ${b} cm sensor swings more each day than the ${a} cm one (${amp[b].toFixed(2)} vs ${amp[a].toFixed(2)} °C)`);
     }
-    if (notes.length) out.push({ level: "warn", code: "depth-order", text: `Sensor depths look inconsistent over the last 14 days: ${notes.join("; ")}. Check depths or channel wiring.` });
+    if (swing.length) out.push({ level: "warn", code: "depth-swing", text: `Over the last 14 days ${swing.join("; ")}, which the ground cannot do if the depths are right. Check depths or channel wiring.` });
+    if (order.length)
+      out.push({ level: "info", code: "depth-order", text: `Over the last 14 days ${order.join("; ")}. This can be real after freeze-back (the active layer freezes from the top and from the permafrost below, so the middle freezes last), or the depths may be mixed up: confirm at the next visit.` });
     // learned model: has the sensor left its usual behaviour in the last 3 days?
     for (const d of depths) {
       const mdl = models[d];
@@ -687,6 +716,15 @@ export function sensorChecks(record, st, { now = Date.now(), models = {} } = {})
 }
 
 // ---------------------------------------------------------------- maintenance priority
+/** A few words naming a flagged check, for the priority reasons. */
+function checkLabel(c) {
+  const m = /^soil-(\d+)-(jumps|departs)$/.exec(c.code);
+  if (m) return m[2] === "jumps" ? `soil ${m[1]} cm jumps` : `soil ${m[1]} cm off its usual behaviour`;
+  return (
+    { gaps: "missing records", "air-flat": "air sensor stuck", "air-spikes": "air sensor jumps", "depth-swing": "soil depths or wiring", "air-pair": "second air sensor offset", "no-record": "no record" }[c.code] ||
+    c.code
+  );
+}
 const RANK = { critical: 3, high: 2, medium: 1, low: 0 };
 /** Combine status, battery outlook and checks into one maintenance priority with reasons. */
 export function maintenancePriority(live, battery, checks) {
@@ -696,17 +734,21 @@ export function maintenancePriority(live, battery, checks) {
     if (RANK[l] > RANK[level]) level = l;
     reasons.push(why);
   };
+  const silent = live?.time && live.age_min > 24 * 60;
   if (!live?.time) raise("critical", "no data received");
-  else if (live.age_min > 24 * 60) raise("critical", `silent for ${(live.age_min / 1440).toFixed(1)} days`);
+  else if (silent) raise("critical", `silent for ${(live.age_min / 1440).toFixed(1)} days`);
   else if (live.age_min > 120) raise("high", `no new record for ${(live.age_min / 60).toFixed(1)} h`);
   const cut = battery?.to_cutoff;
-  if (cut?.already) raise("critical", `battery at or below ${BATTERY.cutoff_v} V`);
+  // a silent station's battery trend is an extrapolation past its last reading: leave it out
+  if (silent || !live?.time) {
+    /* nothing more to add */
+  } else if (cut?.already) raise("critical", `battery at or below ${BATTERY.cutoff_v} V`);
   else if (cut?.days != null && cut.days <= 14) raise("critical", `battery trend reaches ${BATTERY.cutoff_v} V in about ${cut.days} days`);
   else if (cut?.days != null && cut.days <= 30) raise("high", `battery trend reaches ${BATTERY.cutoff_v} V in about ${cut.days} days`);
   else if (battery?.to_warn?.already) raise("medium", `battery below ${BATTERY.warn_v} V`);
   else if (battery?.to_warn?.days != null && battery.to_warn.days <= 14) raise("medium", `battery trend falls below ${BATTERY.warn_v} V in about ${battery.to_warn.days} days`);
   const warns = (checks || []).filter((c) => c.level === "warn");
-  if (warns.length) raise(warns.length >= 2 ? "medium" : "low", `${warns.length} sensor check${warns.length > 1 ? "s" : ""} flagged`);
+  if (warns.length) raise(warns.length >= 2 ? "medium" : "low", `sensor check${warns.length > 1 ? "s" : ""}: ${warns.map(checkLabel).join(", ")}`);
   return { level, rank: RANK[level], reasons };
 }
 

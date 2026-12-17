@@ -163,10 +163,28 @@ test("sensor checks flag swapped depths, and priority ranks a silent station fir
   const { rows } = synthetic({ swap: true });
   const rec = buildRecord(st, rows);
   const checks = sensorChecks(rec, st);
-  assert.ok(checks.some((c) => c.code === "depth-order"), JSON.stringify(checks));
+  assert.ok(checks.some((c) => c.code === "depth-order" || c.code === "depth-swing"), JSON.stringify(checks));
+  // swapped channels also invert the daily swing, which only a wiring or depth error can do: a warning
+  assert.ok(checks.some((c) => c.code === "depth-swing" && c.level === "warn"), JSON.stringify(checks));
   const ok = sensorChecks(buildRecord(st, synthetic().rows), st);
-  assert.ok(!ok.some((c) => c.code === "depth-order"), JSON.stringify(ok));
+  assert.ok(!ok.some((c) => c.code === "depth-order" || c.code === "depth-swing"), JSON.stringify(ok));
   assert.equal(maintenancePriority({ time: "2026-12-15T14:00:00-09:00", age_min: 3000 }, null, []).level, "critical");
   assert.equal(maintenancePriority({ time: "x", age_min: 20 }, { to_cutoff: { days: 20 }, to_warn: { already: true } }, []).level, "high");
   assert.equal(maintenancePriority({ time: "x", age_min: 20 }, { to_cutoff: { days: null }, to_warn: { days: null } }, [{ level: "ok" }]).level, "low");
+});
+
+test("air jumps count only when the second air sensor does not see them", () => {
+  const { rows } = synthetic();
+  // a real weather change: both sensors drop 8 °C for a few hours; a fault: only the primary jumps
+  const n = rows.length;
+  const both = rows.map((r, i) => {
+    const drop = i > n - 40 && i < n - 30 ? -8 : 0;
+    return { ...r, AirT_Primary_C: r.AirT_Primary_C + drop, AirT_Secondary_C: r.AirT_Primary_C + 0.4 + drop };
+  });
+  const recBoth = buildRecord(st, both);
+  assert.ok(recBoth.hourly.values.air2, "second air sensor read");
+  assert.ok(!sensorChecks(recBoth, st).some((c) => c.code === "air-spikes"), "a change both sensors saw is weather");
+  const one = both.map((r, i) => (i > n - 20 && i < n - 15 ? { ...r, AirT_Primary_C: r.AirT_Primary_C + 9 } : r));
+  const flagged = sensorChecks(buildRecord(st, one), st).find((c) => c.code === "air-spikes");
+  assert.ok(flagged && flagged.level === "warn", "a jump only the primary made is flagged");
 });

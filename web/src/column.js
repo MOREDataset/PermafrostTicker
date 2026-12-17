@@ -349,7 +349,7 @@ async function columnBrief(st) {
   const head = headlineSoil(d.soil);
   const ground = l?.soil_c ? groundNowText(st, l.soil_c) : null;
   const items = [
-    ["Power", batteryText(d.battery, l?.batt_v ?? null)],
+    ["Power", batteryText(d.battery, l?.batt_v ?? null, l?.age_min ?? null)],
     ["Ground now", ground],
     ["Next two weeks", head ? soilOutlookText(head) : null],
     ["Winter access", d.access?.soil?.available ? accessText(d.access) : null],
