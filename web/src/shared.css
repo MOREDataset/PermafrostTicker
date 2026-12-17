@@ -36,3 +36,33 @@ a.chip:hover { background: rgba(255, 255, 255, 0.12); }
 .aerial-scale { position: absolute; left: 8px; bottom: 6px; font-size: 10.5px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px #000; display: flex; flex-direction: column; gap: 1px; }
 .aerial-scale span { display: block; height: 4px; border: 2px solid #fff; border-top: 0; box-shadow: 0 1px 2px #000; min-width: 20px; }
 .photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 35%; border-radius: 10px; display: block; background: #111a2e; }
+
+/* ---- vital signs: tiles with sparklines, data reception, thermal stripes (lib/vitals.js, shared) */
+:root { --spark-power: #9fdc6a; --spark-air: #cfd8ea; }
+[data-theme="field"] { --spark-power: #005c27; --spark-air: #000; }
+.glance.vit { grid-template-columns: 1fr 1fr; }
+.tile .t-spark { display: block; margin: 3px 0 1px; line-height: 0; }
+.tile .t-spark svg.spark { width: 100%; height: 30px; overflow: visible; }
+.rx { display: inline-flex; gap: 3px; margin: 4px 0 2px; }
+.rx i { width: 15px; height: 12px; border-radius: 2px; display: inline-block; border: 1px solid rgba(255, 255, 255, 0.35); }
+.rx .rx-full { background: #3fbf6a; border-color: #3fbf6a; }
+.rx .rx-part { background: linear-gradient(90deg, #f0a53a 50%, transparent 50%); border-color: #f0a53a; }
+.rx .rx-low { background: linear-gradient(90deg, #e5534b 25%, transparent 25%); border-color: #e5534b; }
+.rx .rx-none { background: repeating-linear-gradient(45deg, transparent 0 2px, rgba(229, 83, 75, 0.7) 2px 3px); border-color: #e5534b; }
+.stripes-box { background: rgba(0, 0, 0, 0.22); border: 1px solid var(--line); border-radius: 9px; padding: 6px 6px 4px; }
+svg.tstripes { display: block; font-family: inherit; }
+.tstripes .ts-lab { font-size: 11px; fill: var(--ink-2); font-weight: 600; }
+.tstripes .ts-now { font-size: 12px; fill: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.tstripes .ts-mk { font-weight: 700; }
+.tstripes .ts-frozen { fill: #8cc4ff; } .tstripes .ts-curtain { fill: #f2d36b; } .tstripes .ts-thawed { fill: #ff9b84; }
+.tstripes .ts-bg { fill: rgba(255, 255, 255, 0.04); stroke: rgba(255, 255, 255, 0.12); stroke-dasharray: 2 2; }
+.tstripes .ts-tick { stroke: rgba(7, 16, 36, 0.55); stroke-width: 1; }
+.tstripes .ts-day { font-size: 9.5px; fill: var(--ink-3); }
+.ts-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 11px; color: var(--ink-2); margin-top: 4px; }
+.ts-ramp { display: inline-flex; }
+.ts-ramp i { width: 12px; height: 9px; display: inline-block; }
+[data-theme="field"] .stripes-box { background: #fff; border: 2px solid #000; }
+[data-theme="field"] .tstripes .ts-lab, [data-theme="field"] .tstripes .ts-day, [data-theme="field"] .ts-legend { fill: #000; color: #000; }
+[data-theme="field"] .tstripes .ts-now { fill: #000; }
+[data-theme="field"] .tstripes .ts-frozen { fill: #0b4f9c; } [data-theme="field"] .tstripes .ts-curtain { fill: #5e4a00; } [data-theme="field"] .tstripes .ts-thawed { fill: #9b001c; }
+[data-theme="field"] .rx i { border-color: #000; }

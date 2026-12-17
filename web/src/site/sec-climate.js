@@ -57,9 +57,9 @@ export async function climateSection(root, ctx) {
   const fiBox = block(root, "Freezing index per winter", ["model", "calc"]);
   const tiBox = block(root, "Thawing index per summer", ["model", "calc"]);
   const curBox = block(root, "This winter so far", ["model", "calc"], { wide: true });
-  const normBox = block(root, "Monthly normals, 1991–2020", ["model", "calc"]);
-  const dlBox = block(root, "Data", []);
-  const soilBox = block(root, "Model ground temperature and snow depth, last 3 years", ["model"], { wide: true });
+  const normBox = block(root, "Monthly normals, 1991–2020", ["model", "calc"], { fold: true });
+  const dlBox = block(root, "Data", [], { fold: true });
+  const soilBox = block(root, "Model ground temperature and snow depth, last 3 years", ["model"], { wide: true, fold: true });
   soilSection(soilBox, lat, lon, ctx.st?.id);
 
   let d;

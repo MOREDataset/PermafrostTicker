@@ -35,7 +35,7 @@ export async function decisionSection(root, ctx) {
   const accessBox = block(root, "Winter ground access (tundra-travel criteria)", ["obs", "model", "calc"]);
   const outBox = block(root, "Ground temperature outlook, next 14 days", ["obs", "model", "calc"], { wide: true, id: "outlook" });
   const checkBox = block(root, "Automated sensor checks", ["calc"]);
-  const cardBox = block(root, "How these tools work, and how well", [], { id: "model-card" });
+  const cardBox = block(root, "How these tools work, and how well", [], { id: "model-card", fold: true });
 
   const all = await getDecisions();
   const d = all?.stations?.[st.id];

@@ -16,6 +16,9 @@ import { forecastSection } from "./sec-forecast.js";
 import { decisionSection } from "./sec-decide.js";
 import { learnSection } from "./sec-learn.js";
 import { getPhotos, photoDate } from "../lib/learning.js";
+import { getDecisions, PRIORITY } from "../lib/decisions.js";
+import { vitals } from "../lib/vitals-view.js";
+import { getSeries, getRecord } from "../data.js";
 import { aerialHtml, fitZoom, ESRI_CREDIT } from "../lib/aerial.js";
 import { STRATA_STYLE } from "../lib/strata.js";
 import { sourcesHtml, citation } from "./sources.js";
@@ -91,10 +94,12 @@ function render() {
         }</div>
         ${st?.location_note ? `<div class="flag">Location: ${esc(st.location_note)}${st.position?.listed ? ` <a href="#position">Evidence ↓</a>` : ""}</div>` : ""}
         ${st?.depth_unverified ? `<div class="flag">Soil sensor depths unverified: ${esc(st.depth_unverified)}.</div>` : ""}
-        <p class="hero-key">Colours mark the layers of the data column throughout this report: ${["surface", "subsurface", "orbital", "climate", "decide", "learn"].map((k) => `<span class="chip c-${k}"><span class="dot" aria-hidden="true"></span>${esc(STRATA_STYLE[k].label)}</span>`).join(" ")}</p>
+        <div class="hero-coords"><span class="mono">${esc(formatSigned(lat, lon, 5))}</span> <button class="copy" data-copy="${esc(formatSigned(lat, lon, 5))}" title="Copy decimal latitude, longitude">⧉</button>${mgrs ? ` · MGRS <span class="mono">${esc(mgrs)}</span> <button class="copy" data-copy="${esc(mgrs)}" title="Copy MGRS">⧉</button>` : ""}</div>
+        <div id="hero-status" class="hero-status"></div>
       </div>
       <figure class="hero-media" id="hero-media" aria-label="Pictures of this place"></figure>
     </div>
+    <details class="facts-fold"><summary>Site facts: coordinates in other formats, elevation and terrain, daylight, place</summary>
     <div class="facts">
       <div class="fact">
         <h2 class="fact-h">Coordinates (WGS84)</h2>
@@ -109,38 +114,35 @@ function render() {
       <div class="fact"><h2 class="fact-h">Daylight</h2><div id="f-sun"></div></div>
       <div class="fact"><h2 class="fact-h">Place</h2><div id="f-place"><div class="loading">Loading…</div></div>
         <div class="muted small" style="margin-top:6px">${st ? `Nearest other station: ${esc(near.s.id)}, ${near.km.toFixed(1)} km ${near.dir}.` : ""}</div></div>
-    </div>
+    </div></details>
   </section>
+  ${st ? `<section class="card vitals-card" id="vitals" aria-labelledby="vitals-h">
+    <h2 id="vitals-h">Vital signs <span class="h-when" id="vitals-when"></span></h2>
+    <div id="vitals-body"><div class="loading">Loading…</div></div>
+  </section>` : ""}
   <section class="card brief" id="brief" aria-labelledby="brief-h">
     <h2 id="brief-h">Bottom line</h2>
-    <p class="lead">The main takeaways for planning and decisions, each linked to its evidence below. Levels are spelled out: <b>Act</b>, <b>Watch</b>, <b>OK</b> or <b>Note</b>.</p>
+    <p class="lead">What needs attention first, each linked to its evidence. Background notes are folded below.</p>
     <div id="brief-body"></div>
   </section>
   <nav class="toc" aria-label="Report sections">
     <a href="#brief" class="tc">Bottom line</a>${chip("decide", "#decide", "Decisions")}${chip("learn", "#learn", "Learning")}${chip("surface", "#station", st ? "Station" : "Nearest station")}${chip("surface", "#forecast", "Field forecast")}${chip("subsurface", "#ground", "Ground")}${chip("climate", "#climate", "Climate &amp; design")}${chip("orbital", "#orbital", "Satellites")}<a href="#sources" class="tc">Sources</a>
   </nav>
-  <section class="card sec decide" id="decide" aria-labelledby="h-decide">${kick("decide", "for planning")}<h2 id="h-decide"><span class="glyph" aria-hidden="true">🧭</span> Decision support</h2>
-    <p class="lead why">${st ? "Forward-looking tools for planning: which station needs a visit first, how the ground temperature will move over the next two weeks, and when the soil meets the winter-access criterion. They are statistical models trained on this station's own record, and each one shows how well it did on past days." : "Forward-looking tools that learn from a station's own record."}</p>
-    <div class="sec-body"></div></section>
-  <section class="card sec learn" id="learn" aria-labelledby="h-learn">${kick("learn", "models that improve every hour")}<h2 id="h-learn"><span class="glyph" aria-hidden="true">🧠</span> Learning loop</h2>
-    <p class="lead why">${st ? "The models behind the decision tools keep score of their own outlooks, correct their uncertainty ranges from that score, and ask a person about the readings they are least sure of. Your answer changes the next hourly run." : "How the station models learn from their own record and from expert answers."}</p>
-    <div class="sec-body"></div></section>
-  <section class="card sec surface" id="station" aria-labelledby="h-station">${kick("surface", "measured at the station")}<h2 id="h-station"><span class="glyph" aria-hidden="true">📡</span> ${st ? "Station record" : "Nearest station"}</h2>
-    ${st ? `<p class="lead why">What the station measured: air and soil temperatures every 15 minutes since installation, quality-controlled, with the ground temperature profile, this season's degree-days and the battery.</p>` : ""}
-    <div class="sec-body"></div></section>
-  <section class="card sec surface" id="forecast" aria-labelledby="h-forecast">${kick("surface", "weather model")}<h2 id="h-forecast"><span class="glyph" aria-hidden="true">❄</span> Field forecast, next 7 days</h2>
-    <p class="lead why">Cold, wind chill, wind and snow for planning field work and station visits.</p>
-    <div class="sec-body"></div></section>
-  <section class="card sec subsurface" id="ground" aria-labelledby="h-ground">${kick("subsurface", "maps and soil models")}<h2 id="h-ground"><span class="glyph" aria-hidden="true">⛏</span> Ground and permafrost</h2>
-    <p class="lead why">What the ground is likely made of and how deep frost and thaw can reach: mapped permafrost and ground ice, the modelled soil profile, and a thaw and frost depth estimate you can adjust.</p>
-    <div class="sec-body"></div></section>
-  <section class="card sec climate" id="climate" aria-labelledby="h-climate">${kick("climate", "ERA5 reanalysis since 1991")}<h2 id="h-climate"><span class="glyph" aria-hidden="true">🌡</span> Climate and design freezing and thawing indices</h2>
-    <p class="lead why">How cold the winters and how warm the summers are here, and how that is changing. These are the numbers that set foundation depth, insulation and frost protection in cold-regions design.</p>
-    <div class="sec-body"></div></section>
-  <section class="card sec orbital" id="orbital" aria-labelledby="h-orbital">${kick("orbital", "and airborne")}<h2 id="h-orbital"><span class="glyph" aria-hidden="true">🛰</span> Satellites and airborne surveys</h2>
-    <p class="lead why">When Earth-observation satellites can see this point, which radar scenes already cover it, and what satellites measured at the surface.</p>
-    <div class="sec-body"></div></section>
-  <section class="card sec" id="sources" aria-labelledby="h-sources"><h2 id="h-sources">Methods, sources and citation</h2><div class="sec-body"></div></section>`;
+  <details class="card sec decide" id="decide" ${st ? "open" : ""}><summary>${kick("decide", "for planning")}<h2 id="h-decide"><span class="glyph" aria-hidden="true">🧭</span> Decision support</h2>${st ? `<p class="lead why">Which station needs a visit, where the ground temperature is heading, and when the soil meets the winter-access criterion. Models trained on this station's record, with their past skill.</p>` : ""}</summary>
+    <div class="sec-body"></div></details>
+  <details class="card sec learn" id="learn" ><summary>${kick("learn", "models that improve every hour")}<h2 id="h-learn"><span class="glyph" aria-hidden="true">🧠</span> Learning loop</h2><p class="lead why">The models score their own outlooks and ask an expert about the readings they are least sure of.</p></summary>
+    <div class="sec-body"></div></details>
+  <details class="card sec surface" id="station" ${st ? "" : "open"}><summary>${kick("surface", "measured at the station")}<h2 id="h-station"><span class="glyph" aria-hidden="true">📡</span> ${st ? "Station record" : "Nearest station"}</h2>${st ? `<p class="lead why">Air and soil every 15 minutes since installation: record, ground profile, freezing season, power.</p>` : ""}</summary>
+    <div class="sec-body"></div></details>
+  <details class="card sec surface" id="forecast" ${st ? "" : "open"}><summary>${kick("surface", "weather model")}<h2 id="h-forecast"><span class="glyph" aria-hidden="true">❄</span> Field forecast, next 7 days</h2><p class="lead why">Cold, wind chill, wind and snow for field work.</p></summary>
+    <div class="sec-body"></div></details>
+  <details class="card sec subsurface" id="ground" ${st ? "" : "open"}><summary>${kick("subsurface", "maps and soil models")}<h2 id="h-ground"><span class="glyph" aria-hidden="true">⛏</span> Ground and permafrost</h2><p class="lead why">Mapped permafrost and ground ice, the modelled soil profile, and an adjustable thaw and frost depth estimate.</p></summary>
+    <div class="sec-body"></div></details>
+  <details class="card sec climate" id="climate" ${st ? "" : "open"}><summary>${kick("climate", "ERA5 reanalysis since 1991")}<h2 id="h-climate"><span class="glyph" aria-hidden="true">🌡</span> Climate and design freezing and thawing indices</h2><p class="lead why">Freezing and thawing indices since 1991 and their trend: the design numbers for foundations and frost protection.</p></summary>
+    <div class="sec-body"></div></details>
+  <details class="card sec orbital" id="orbital" ><summary>${kick("orbital", "and airborne")}<h2 id="h-orbital"><span class="glyph" aria-hidden="true">🛰</span> Satellites and airborne surveys</h2><p class="lead why">Satellite passes, radar scenes and surface temperature from space.</p></summary>
+    <div class="sec-body"></div></details>
+  <details class="card sec" id="sources"><summary><h2 id="h-sources">Methods, sources and citation</h2></summary><div class="sec-body"></div></details>`;
 
   briefInit($("brief-body"), st ? ["status", "priority", "ground", "mapped", "outlook", "access", "winter", "design", "field"] : ["status", "mapped", "winter", "design", "field"]);
   if (st?.position?.status === "proposed")
@@ -169,6 +171,7 @@ function render() {
     .catch(() => null)
     .finally(() => decisionSection(body("decide"), ctx));
   learnSection(body("learn"), ctx);
+  if (st) vitalsCard(st);
   heroMedia(lat, lon, st);
   groundSection(body("ground"), ctx, climateP);
   orbitalSection(body("orbital"), ctx);
@@ -184,6 +187,57 @@ function render() {
   $("rp-foot").innerHTML = `<p>Generated ${esc(inOffset(report.generated, 0, "UTC"))} by the GEOTITAN ${STATIC ? "preview site (GitHub Pages)" : "site"}.
     Observed, model, map and satellite values are marked as such; check them against the sources before using them in design.</p>${footerHtml()}`;
 }
+
+// ---------------------------------------------------------------- vital signs
+/** The station's state in one screen: priority, power, link, air, ground, the thermal stripes and what comes next. */
+async function vitalsCard(st) {
+  const [all, live, rows, rec] = await Promise.all([
+    getDecisions(),
+    getLive().catch(() => null),
+    getSeries(st.id, 7).then((s) => s.rows).catch(() => null),
+    getRecord(st).catch(() => null),
+  ]);
+  const d = all?.stations?.[st.id] || null;
+  const l = live?.find((x) => x.id === st.id) || null;
+  const p = d ? PRIORITY[d.priority.level] : null;
+  if (p)
+    $("hero-status").innerHTML = `<div class="prio prio-${p.cls}" role="status"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>`;
+  const v = vitals({ st, d, l, rows, battery: rec?.battery, mode: "report" });
+  if (l?.time) $("vitals-when").textContent = `latest record ${inOffset(l.time, -9, "AKST")}`;
+  $("vitals-body").innerHTML = `<div class="vit-grid">
+      <div class="vit-now">${v.now}${v.next ? `<h3 class="vit-h">Next two weeks</h3>${v.next}` : ""}</div>
+      ${v.stripes ? `<figure class="vit-stripes"><h3 class="vit-h">Thermal stripes: air and soil, last 7 days, hourly</h3><div class="stripes-box">${v.stripes}</div>
+        <figcaption>${esc(v.summary)} ${esc(v.damping)} The pale band is the zero curtain, where soil water is freezing or thawing and the temperature holds near 0 °C.</figcaption></figure>` : ""}
+    </div>`;
+  report.sections.vital_signs = { summary: v.summary || null, damping: v.damping || null, tracks: v.stripeData?.tracks.map((t) => ({ track: t.key, now_c: t.now, min_c: t.min, max_c: t.max, state: t.state, damping: t.damping ?? null })) || null };
+}
+
+// ---------------------------------------------------------------- folded sections
+/** Open the folded section or block that holds a link target, then scroll to it. */
+function reveal(id) {
+  const el = id && document.getElementById(id);
+  if (!el) return;
+  for (let e = el; e; e = e.parentElement?.closest("details")) if (e.tagName === "DETAILS") e.open = true;
+  el.scrollIntoView({ block: "start" });
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.('a[href^="#"]');
+  if (!a || a.getAttribute("href").length < 2) return;
+  const id = a.getAttribute("href").slice(1);
+  if (!document.getElementById(id)) return;
+  e.preventDefault();
+  history.replaceState(null, "", `#${id}`);
+  reveal(id);
+});
+window.addEventListener("hashchange", () => reveal(location.hash.slice(1)));
+if (location.hash) setTimeout(() => reveal(location.hash.slice(1)), 400);
+// print everything: open every fold for the printout, then put them back
+let printFolds = [];
+window.addEventListener("beforeprint", () => {
+  printFolds = [...document.querySelectorAll("details:not([open])")];
+  printFolds.forEach((d) => (d.open = true));
+});
+window.addEventListener("afterprint", () => printFolds.forEach((d) => (d.open = false)));
 
 // ---------------------------------------------------------------- header picture
 /** Field photo, the site from above and, where the position is in doubt, both positions on one view. */

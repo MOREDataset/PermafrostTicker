@@ -3,12 +3,13 @@
 import { Cartesian3, Color, PolylineGlowMaterialProperty, GeoJsonDataSource, Math as CesiumMath } from "cesium";
 import { LAYERS } from "./layers.js";
 import { signedIn, isPreview } from "./auth.js";
-import { getAsf, getSoil, asset, snapshotTime } from "./data.js";
+import { getAsf, getSoil, asset, snapshotTime, getRecord } from "./data.js";
 import { liveFor, stationById, series, nearestStation, DEPTH_COLOURS } from "./stations.js";
 import { nextPasses } from "./satellites.js";
 import { lineChart } from "./chart.js";
 import { toMGRS, compass, bearing } from "./lib/coords.js";
-import { getDecisions, PRIORITY, LEVEL, batteryText, accessText, soilOutlookText, headlineSoil, groundNowText, glanceTiles } from "./lib/decisions.js";
+import { getDecisions, PRIORITY, batteryText, accessText, soilOutlookText, headlineSoil, groundNowText } from "./lib/decisions.js";
+import { vitals } from "./lib/vitals-view.js";
 import { getLearning, getPhotos, photoDate } from "./lib/learning.js";
 import { STRATA_STYLE } from "./lib/strata.js";
 import { aerialHtml, fitZoom, ESRI_CREDIT } from "./lib/aerial.js";
@@ -20,7 +21,8 @@ const STRATA = [
   { key: "subsurface", sub: "Active layer, permafrost and soil, from mapping surveys" },
 ].map((s) => ({ ...s, title: STRATA_STYLE[s.key].label, glyph: STRATA_STYLE[s.key].glyph }));
 // open when a column opens: a station's own layers, or everything but the (mostly empty) airborne one
-const OPEN = { station: ["surface", "subsurface"], point: ["orbital", "surface", "subsurface"] };
+// A station opens on its vital signs, with the layers folded away below; a clicked point opens its layers.
+const OPEN = { station: [], point: ["orbital", "surface", "subsurface"] };
 
 const active = {}; // stratum -> { id, handle }
 let viewer = null;
@@ -166,7 +168,7 @@ export async function openColumn({ lat, lon, stationId = null }) {
   const mgrs = toMGRS(lat, lon, 5);
   const actions = document.getElementById("col-actions");
   actions.innerHTML = `<div class="btns">
-      <a class="primary" href="${reportUrl(lat, lon, st?.id)}" target="_blank" rel="noopener" title="Station record, 35-year climate and freezing indices, ground, satellite passes, forecast and downloads for this point">Open site report ↗</a>
+      <a class="primary" href="${reportUrl(lat, lon, st?.id)}" target="_blank" rel="noopener" title="Decisions, the whole record, forecast, ground, climate, satellites and downloads for this point">${st ? "Full station report" : "Open site report"} ↗</a>
       <button class="ghost" data-copy="link" title="Copy a link that opens the globe at this column">Copy link</button>
       <button class="ghost" data-copy="xy" title="Copy decimal latitude, longitude (WGS84)">Copy lat, lon</button>
     </div>
@@ -185,6 +187,8 @@ export async function openColumn({ lat, lon, stationId = null }) {
       <div class="readouts" id="ro-${s.key}"></div>
     </details>`,
   ).join("");
+  document.getElementById("col-ctx-h").innerHTML = st ? `Map layers and context <span class="glance-when">satellites, maps, models</span>` : "";
+  document.getElementById("col-ctx-h").hidden = !st;
   const nav = document.getElementById("col-nav");
   nav.innerHTML = STRATA.map((s) => `<a href="#st-${s.key}" class="chip c-${s.key}" data-go="${s.key}"><span class="dot" aria-hidden="true"></span>${s.title}</a>`).join("");
   nav.querySelectorAll("a[data-go]").forEach((a) =>
@@ -363,31 +367,35 @@ async function columnBrief(st) {
   el.hidden = true;
   el.innerHTML = "";
   if (!st) return;
-  const [all, learn] = await Promise.all([getDecisions(), getLearning()]);
-  const d = all?.stations?.[st.id];
-  if (!d || current?.stationId !== st.id) return;
-  const p = PRIORITY[d.priority.level];
+  const [all, learn, rows, rec] = await Promise.all([
+    getDecisions(),
+    getLearning(),
+    series(st.id, 7).then((s) => s.rows).catch(() => null),
+    getRecord(st).catch(() => null),
+  ]);
+  const d = all?.stations?.[st.id] || null;
+  if (current?.stationId !== st.id) return;
   const l = liveFor(st.id);
-  const head = headlineSoil(d.soil);
+  const p = d ? PRIORITY[d.priority.level] : null;
+  const head = headlineSoil(d?.soil);
   const ground = l?.soil_c ? groundNowText(st, l.soil_c, l?.age_min ?? null) : null;
   const items = [
-    ["Power", batteryText(d.battery, l?.batt_v ?? null, l?.age_min ?? null, st.id)],
+    ["Power", d ? batteryText(d.battery, l?.batt_v ?? null, l?.age_min ?? null, st.id) : null],
     ["Ground now", ground],
     ["Next two weeks", head ? soilOutlookText(head) : null],
-    ["Winter access", d.access?.soil?.available ? accessText(d.access) : null],
+    ["Winter access", d?.access?.soil?.available ? accessText(d.access) : null],
   ].filter(([, t]) => t);
-  const tiles = glanceTiles(st, d, l);
+  const v = vitals({ st, d, l, rows, battery: rec?.battery, mode: "column" });
   const q = learn?.stations?.[st.id]?.questions?.length || 0;
-  el.innerHTML = `<div class="prio prio-${p.cls}"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>
-    <h3 class="glance-h">At a glance</h3>
-    <ul class="glance">${tiles
-      .map(
-        (t) => `<li class="tile lv-${t.level}"><span class="t-label">${esc(t.label)}</span><span class="t-value">${t.level === "act" || t.level === "watch" ? `<span class="t-mark" aria-hidden="true">${LEVEL[t.level].mark}</span>` : ""}${esc(t.value)}</span><span class="t-sub">${esc(t.sub)}</span>${t.level === "act" || t.level === "watch" ? `<span class="sr-only"> (${LEVEL[t.level].label})</span>` : ""}</li>`,
-      )
-      .join("")}</ul>
-    <details class="brief-more"><summary>In full sentences</summary><dl class="brief-kv">${items.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("")}</dl></details>
-    ${q ? `<a class="learn-link" href="${reportUrl(st.lat, st.lon, st.id)}#learn" target="_blank" rel="noopener"><span aria-hidden="true">🧠</span> The models have ${q} question${q > 1 ? "s" : ""} for an expert about this station's readings ↗</a>` : ""}
-    <a class="more-link" href="${reportUrl(st.lat, st.lon, st.id)}#decide" target="_blank" rel="noopener">Decision support, model skill and charts in the site report ↗</a>`;
+  const flags = [st.location_note && "position", st.depth_unverified && "sensor depths"].filter(Boolean);
+  el.innerHTML = `${p ? `<div class="prio prio-${p.cls}" role="status"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>` : ""}
+    <h3 class="glance-h">Vital signs <span class="glance-when">${l?.time ? esc(akst(l.time)) : ""}</span></h3>
+    ${v.now}
+    ${v.stripes ? `<h3 class="glance-h">Ground, last 7 days <span class="glance-when">hourly, air on top</span></h3><div class="stripes-box">${v.stripes}</div>` : ""}
+    ${v.next ? `<h3 class="glance-h">Next two weeks</h3>${v.next}` : ""}
+    ${flags.length ? `<div class="col-flag"><span aria-hidden="true">◆</span> Unconfirmed ${esc(flags.join(" and "))}: see the report.</div>` : ""}
+    ${items.length ? `<details class="brief-more"><summary>In full sentences</summary><dl class="brief-kv">${items.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("")}</dl>${v.damping ? `<p class="brief-note">${esc(v.damping)}</p>` : ""}</details>` : ""}
+    ${q ? `<a class="learn-link" href="${reportUrl(st.lat, st.lon, st.id)}#learn" target="_blank" rel="noopener"><span aria-hidden="true">🧠</span> ${q} question${q > 1 ? "s" : ""} for an expert about this station's readings ↗</a>` : ""}`;
   el.hidden = false;
 }
 
