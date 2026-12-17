@@ -25,9 +25,10 @@ function priorityOf(id, live, decisions) {
  * @param {Array} o.stations  station metadata
  * @param {Array} o.live  live values (may be empty)
  * @param {object|null} o.decisions  decisions.json
+ * @param {string} [o.opens]  what selecting a row does, for its tooltip
  * @param {(id:string)=>void} o.onOpen
  */
-export function renderNetwork({ list, summary, stations, live = [], decisions = null, onOpen }) {
+export function renderNetwork({ list, summary, stations, live = [], decisions = null, opens = "open the data column", onOpen }) {
   const L = new Map(live.map((l) => [l.id, l]));
   const rows = stations
     .map((s) => ({ s, l: L.get(s.id), p: priorityOf(s.id, L, decisions) }))
@@ -37,7 +38,7 @@ export function renderNetwork({ list, summary, stations, live = [], decisions = 
       const P = PRIORITY[p.level];
       const why = p.reasons.length ? p.reasons.join("; ") : "nothing needs a visit";
       const vals = l ? `${num(l.air_c, 1, " °C")} air · ${num(l.batt_v, 2, " V")} · ${ago(l.age_min)}` : "no live values";
-      return `<li><button type="button" class="net-row prio-${P.cls}" data-id="${esc(s.id)}" title="${esc(`${s.region}: open the data column`)}">
+      return `<li><button type="button" class="net-row prio-${P.cls}" data-id="${esc(s.id)}" title="${esc(`${s.region}: ${opens}`)}">
         <span class="net-mark" aria-hidden="true">${P.mark}</span>
         <span class="net-id">${esc(s.id)}<span class="sr-only">,</span></span>
         <span class="net-level">${esc(P.label)}<span class="sr-only">:</span></span>
