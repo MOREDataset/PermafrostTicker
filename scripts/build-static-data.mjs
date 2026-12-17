@@ -60,14 +60,7 @@ for (const st of stations) {
   }
 }
 
-try {
-  writeFileSync(new URL("tle.txt", out), await fetchTle(SATELLITES));
-  console.log("TLE: CelesTrak ok");
-} catch (e) {
-  console.warn(`TLE: ${e.message}; the site falls back to the bundled snapshot`);
-}
-
-// ---------------------------------------------------------------- ERA5 for the stations
+// ---------------------------------------------------------------- downloads kept between runs
 const CACHE = new URL("../.era5-cache/", import.meta.url);
 mkdirSync(CACHE, { recursive: true });
 const HOUR = 3600_000;
@@ -79,6 +72,19 @@ const fresh = (file, maxAgeMs) => {
     return false;
   }
 };
+
+// Satellite orbits: CelesTrak updates them every 2 hours and asks for one download per update.
+const tleCache = new URL("tle.json", CACHE);
+try {
+  if (!fresh(tleCache, 2 * HOUR)) writeFileSync(tleCache, JSON.stringify({ text: await fetchTle(SATELLITES), fetched: new Date().toISOString() }));
+  const { text, fetched } = JSON.parse(readFileSync(tleCache, "utf8"));
+  writeFileSync(new URL("tle.txt", out), text);
+  console.log(`TLE: CelesTrak, downloaded ${fetched}`);
+} catch (e) {
+  console.warn(`TLE: ${e.message}; the site falls back to the bundled snapshot`);
+}
+
+// ---------------------------------------------------------------- ERA5 for the stations
 async function getJSON(url) {
   const r = await fetch(url, { signal: AbortSignal.timeout(45_000) });
   const j = await r.json().catch(() => null);

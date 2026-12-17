@@ -37,22 +37,23 @@ export async function fetchText(url, init = {}) {
 
 // ---------------------------------------------------------------- satellites
 /** TLE text for the catalogue from CelesTrak (one small query per satellite). */
+// CelesTrak's usage policy: GP data change every 2 hours, download them once per update, and stop
+// querying at the first error response (https://celestrak.org/usage-policy.php). So the requests go
+// one after another and stop at the first failure; callers keep the result for 2 hours.
 export async function fetchTle(satellites, init = {}) {
-  const parts = await Promise.all(
-    satellites.map(async (s) => {
-      try {
-        const { text } = await fetchText(`https://celestrak.org/NORAD/elements/gp.php?CATNR=${s.norad}&FORMAT=TLE`, init);
-        const lines = text.trim().split(/\r?\n/).map((l) => l.trimEnd());
-        if (lines.length >= 3 && lines[1].startsWith("1 ") && lines[2].startsWith("2 ")) {
-          return [s.name, lines[1], lines[2]].join("\n");
-        }
-      } catch {
-        /* fall through */
-      }
-      return null;
-    }),
-  );
-  const ok = parts.filter(Boolean);
+  const parts = [];
+  for (const s of satellites) {
+    let text;
+    try {
+      ({ text } = await fetchText(`https://celestrak.org/NORAD/elements/gp.php?CATNR=${s.norad}&FORMAT=TLE`, init));
+    } catch (e) {
+      console.warn(`CelesTrak stopped at ${s.name}: ${e.message}`);
+      break;
+    }
+    const lines = text.trim().split(/\r?\n/).map((l) => l.trimEnd());
+    if (lines.length >= 3 && lines[1].startsWith("1 ") && lines[2].startsWith("2 ")) parts.push([s.name, lines[1], lines[2]].join("\n"));
+  }
+  const ok = parts;
   if (ok.length < satellites.length / 2) throw new Error("CelesTrak unavailable");
   return ok.join("\n") + "\n";
 }
