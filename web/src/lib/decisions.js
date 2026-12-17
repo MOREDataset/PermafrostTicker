@@ -39,10 +39,15 @@ const n1 = (v) => (v == null ? "–" : `${v < 0 ? "−" : ""}${Math.abs(v).toFix
 const n0 = (v) => (v == null ? "–" : `${v < 0 ? "−" : ""}${Math.abs(Math.round(v))}`);
 const pct = (p) => (p == null ? "–" : `${Math.round(p * 100)}%`);
 
-/** Battery outlook as one or two sentences. */
-export function batteryText(b, latestV = null) {
+const ageText = (min) => (min < 48 * 60 ? `${(min / 60).toFixed(0)} hours` : `${(min / 1440).toFixed(1)} days`);
+
+/** Battery outlook as one or two sentences. `ageMin`: minutes since the station's last record. */
+export function batteryText(b, latestV = null, ageMin = null) {
   if (!b) return "No battery outlook.";
   const v = latestV ?? b.latest_v;
+  // a silent station: the trend no longer says anything, the last reading does
+  if (ageMin != null && ageMin > 6 * 60 && v != null)
+    return `No reading for ${ageText(ageMin)}; the last was ${v.toFixed(2)} V${v <= 11.3 ? ", near the level at which stations stop reporting (DBSF10 went silent at 11.05 V)" : ""}. A visit or a remote check of power and the link is needed.`;
   const now = v != null ? `${v.toFixed(2)} V now` : "No recent voltage";
   if (b.status === "unknown") return `${now}. Not enough history for a trend yet.`;
   let s = now;

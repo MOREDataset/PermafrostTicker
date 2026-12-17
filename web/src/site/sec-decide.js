@@ -54,11 +54,11 @@ export async function decisionSection(root, ctx) {
   const p = PRIORITY[d.priority.level];
   const live = ctx.live;
   prioBox.innerHTML = `<div class="prio prio-${p.cls}"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${p.label}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>
-    <p>${esc(batteryText(d.battery, live?.batt_v ?? null))}</p>
+    <p>${esc(batteryText(d.battery, live?.batt_v ?? null, live?.age_min ?? null))}</p>
     <div class="chart-slot"></div>
     <div class="note">Robust (Theil–Sen) trend of each day's lowest voltage over the last 14 days, with an approximate 90% range for the dates.
     Thresholds: 12.2 V (low-battery flag) and 11.0 V (DBSF10 went silent at 11.05 V on 15 Dec 2026). Cold lowers a lead-acid battery's voltage too, so read this as a trend, not a state of charge.</div>`;
-  brief("priority", { level: p.cls, text: `${d.priority.reasons.length ? `${p.label}: ${d.priority.reasons.join("; ")}.` : "Nothing needs a visit now."} ${batteryText(d.battery, live?.batt_v ?? null)}`, href: "#decide" });
+  brief("priority", { level: p.cls, text: `${d.priority.reasons.length ? `${p.label}: ${d.priority.reasons.join("; ")}.` : "Nothing needs a visit now."} ${batteryText(d.battery, live?.batt_v ?? null, live?.age_min ?? null)}`, href: "#decide" });
   getRecord(st)
     .then((rec) => {
       const days = dailyMinVolts(rec.battery).slice(-30);
