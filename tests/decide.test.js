@@ -163,7 +163,7 @@ test("battery outlook projects days to the thresholds", () => {
   assert.notEqual(low.status, "declining");
   assert.equal(low.to_warn.already, true);
   assert.equal(maintenancePriority({ time: "x", age_min: 20 }, low, []).level, "high");
-  assert.match(maintenancePriority({ time: "x", age_min: 20 }, low, []).reasons[0], /within 0\.3 V of the 11 V/);
+  assert.match(maintenancePriority({ time: "x", age_min: 20 }, low, []).reasons[0], /^battery daily low 11\.\d\d V, near the 11\.0 V cutoff$/);
   assert.equal(maintenancePriority({ time: "x", age_min: 20 }, { latest_v: 11.9, trend_now_v: 11.95, to_warn: { already: true } }, []).level, "medium");
 });
 

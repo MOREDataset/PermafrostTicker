@@ -147,7 +147,7 @@ export async function decisionSection(root, ctx) {
   outBox.innerHTML = rows.length
     ? `<p class="mini-legend" aria-hidden="true"><span><i></i>Observed daily mean (colour = depth)</span><span><i class="dash"></i>Outlook, median</span><span><i class="band"></i>80% range</span><span class="crit"><i style="border-top-style:dashed"></i>−5 °C access criterion (30 cm)</span></p>
       <div class="minis">${charts}</div>
-      <div class="scroll"><table class="data"><thead><tr><th>Sensor</th><th>Last day °C</th><th>In 7 days, median (80% range)</th><th>In 14 days, median (80% range)</th><th>Chance ≤ 0 °C at day 14</th><th>Method</th><th>7-day error vs persistence, °C</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
+      <div class="scroll" tabindex="0"><table class="data"><thead><tr><th>Sensor</th><th>Last day °C</th><th>In 7 days, median (80% range)</th><th>In 14 days, median (80% range)</th><th>Chance ≤ 0 °C at day 14</th><th>Method</th><th>7-day error vs persistence, °C</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
       <div class="note">${d.forecast_input ? `Air temperature from the ${d.forecast_input.members}-member ECMWF ensemble (fetched ${esc(new Date(d.forecast_input.fetched).toISOString().slice(0, 16).replace("T", " "))} UTC), shifted by ${fmt(d.forecast_input.bias_c, 1)} °C, the station-minus-forecast difference over the last ${d.forecast_input.overlap_days} days.` : "No ensemble forecast was available, so every sensor uses persistence."}
       The 80% range covers both the weather forecast and the model's own error. "Error vs persistence" is the mean absolute error of 7-day hindcasts with observed air, against assuming no change: lower than persistence means the model adds information.
       ${st.depth_unverified ? `<span class="flagtext">Sensor depths are unverified at this station (${esc(st.depth_unverified)}).</span>` : ""}</div>`
@@ -167,7 +167,7 @@ export async function decisionSection(root, ctx) {
   // ---- model card
   cardBox.innerHTML = `<details class="methods" open><summary>Ground-temperature outlook</summary>
       <p>${esc(all.method.soil_forecast)}</p>
-      <div class="scroll"><table class="data"><thead><tr><th>Sensor</th><th>Model</th><th>Training days (period)</th><th>Penalty λ</th><th>Daily error σ, °C</th><th>Response far from / near 0 °C</th><th>Hindcast MAE 1 / 3 / 7 days, °C</th></tr></thead><tbody>
+      <div class="scroll" tabindex="0"><table class="data"><thead><tr><th>Sensor</th><th>Model</th><th>Training days (period)</th><th>Penalty λ</th><th>Daily error σ, °C</th><th>Response far from / near 0 °C</th><th>Hindcast MAE 1 / 3 / 7 days, °C</th></tr></thead><tbody>
       ${d.soil
         .map((s) => {
           const m = s.model;

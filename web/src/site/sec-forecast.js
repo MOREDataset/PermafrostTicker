@@ -35,7 +35,7 @@ export async function forecastSection(root, ctx) {
   const day = (s) => dmy(s, { year: false, weekday: true });
   const cold = (v) => (v != null && v <= -40 ? ' class="hot"' : v != null && v <= -28 ? ' class="warm"' : "");
   const windy = (v) => (v != null && v >= 60 ? ' class="hot"' : v != null && v >= 40 ? ' class="warm"' : "");
-  tableBox.innerHTML = `<div class="scroll"><table class="data"><thead><tr><th>Day (${esc(tzName)})</th><th>Min / max °C</th><th>Feels like, min</th><th>Wind max / gusts km/h</th><th>Snowfall cm</th><th>Precip. mm</th><th>Daylight</th></tr></thead><tbody>
+  tableBox.innerHTML = `<div class="scroll" tabindex="0"><table class="data"><thead><tr><th>Day (${esc(tzName)})</th><th>Min / max °C</th><th>Feels like, min</th><th>Wind max / gusts km/h</th><th>Snowfall cm</th><th>Precip. mm</th><th>Daylight</th></tr></thead><tbody>
     ${d.time
       .map(
         (t, i) => `<tr><td>${esc(day(t))}</td><td>${fmt(d.temperature_2m_min[i], 0)} / ${fmt(d.temperature_2m_max[i], 0)}</td>

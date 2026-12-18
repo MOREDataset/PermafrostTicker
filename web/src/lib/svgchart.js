@@ -243,7 +243,7 @@ export function attachHover(root) {
     // the plotted values as a table, built when first opened (at most about 400 rows)
     const det = document.createElement("details");
     det.className = "chart-data";
-    det.innerHTML = `<summary>Table of the plotted values</summary><div class="scroll"></div>`;
+    det.innerHTML = `<summary>Table of the plotted values</summary><div class="scroll" tabindex="0"></div>`;
     el.after(det);
     det.addEventListener("toggle", () => {
       if (!det.open || det.dataset.built) return;
@@ -312,7 +312,7 @@ export function barChart(o) {
     g += `<line x1="${(X(i0) + bw / 2).toFixed(1)}" x2="${(X(i1) + bw / 2).toFixed(1)}" y1="${Y(a + b * x[i0]).toFixed(1)}" y2="${Y(a + b * x[i1]).toFixed(1)}" stroke="#ffd166" stroke-width="2"/>`;
   }
   const label = `${o.title || "Bar chart"}, ${o.labels[0]} to ${o.labels.at(-1)}, in ${o.yUnit || "units shown"}. A table follows the chart.`;
-  const table = `<details class="chart-data"><summary>Table of the plotted values</summary><div class="scroll"><table class="data"><thead><tr><th scope="col">Period</th><th scope="col">Value${o.yUnit ? `, ${esc(o.yUnit)}` : ""}</th></tr></thead><tbody>${vals
+  const table = `<details class="chart-data"><summary>Table of the plotted values</summary><div class="scroll" tabindex="0"><table class="data"><thead><tr><th scope="col">Period</th><th scope="col">Value${o.yUnit ? `, ${esc(o.yUnit)}` : ""}</th></tr></thead><tbody>${vals
     .map((v, i) => `<tr><td>${esc(o.labels[i])}</td><td>${v == null ? "" : v.toFixed(1)}</td></tr>`)
     .join("")}</tbody></table></div></details>`;
   return `<div class="svgchart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}<text class="lbl" x="4" y="12">${esc(o.yUnit || "")}</text></svg></div>${table}`;
