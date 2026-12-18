@@ -47,7 +47,7 @@ export async function freezeSection(root, ctx) {
   const V = val?.summary || [];
   box.innerHTML = `<p class="exp-flag"><b>Experimental, for research.</b> Not used in the visit priority or the next steps. ${V.length ? `Checked against ${V[0].events} past ends of the zero curtain: a week ahead its dates were off by a median of ${V[0].median_abs_error_days} days, ${V[0].median_abs_error_days >= V[0].ends_now_abs_error_days ? "no better than assuming the curtain ends now" : "better than assuming it ends now"}.` : ""}</p>
     <p>${esc(crossSectionText(f))} Fit to the sensors over the record (root-mean-square error of daily means): ${esc(fit)}.</p>
-    <figure class="xs-box">${crossSection(f, obs, { width: 760, height: 380 })}
+    <figure class="xs-box">${crossSection(f, obs, window.innerWidth <= 640 ? { width: 440, height: 400 } : { width: 760, height: 380 })}
       <figcaption>Left: the soil column under the station, coloured by the modelled temperature now (same colours as the thermal stripes; sand = within 0.5 °C of 0 °C, where soil water is freezing). Right: temperature with depth, ${f.members} learned columns. Depth axis stretched near the surface.</figcaption></figure>
     <h4 class="sub">When each depth freezes (below −0.5 °C), median date and 10–90% range</h4>
     <div class="scroll" tabindex="0"><table class="data"><thead><tr><th>Depth</th><th>Now, model (10–90%)</th><th>State</th><th>Frozen by</th><th>−5 °C (tundra-travel criterion) by</th></tr></thead><tbody>${rows}</tbody></table></div>

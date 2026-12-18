@@ -58,8 +58,9 @@ export function crossSection(f, obs = [], o = {}) {
   const top = 26 + capH;
   const bottom = H - 26;
   const Y = (z) => top + Math.sqrt(Math.max(0, z) / zMax) * (bottom - top);
-  const colX = 64;
-  const colW = 128;
+  const small = W < 600;
+  const colX = small ? 52 : 64;
+  const colW = small ? 96 : 128;
   let g = "";
 
   // ---- the column, coloured by the median temperature (fine slices so the colours blend)
@@ -91,13 +92,13 @@ export function crossSection(f, obs = [], o = {}) {
   }
 
   // ---- the profile: 10–90% band and median against temperature
-  const px0 = colX + colW + 64;
+  const px0 = colX + colW + (small ? 36 : 64);
   const px1 = W - 16;
   const temps = [...f.profile.p10, ...f.profile.p90, ...obs.map((s) => s.t), -1, 1].filter(Number.isFinite);
   const tLo = Math.floor(Math.min(...temps) - 0.5);
   const tHi = Math.ceil(Math.max(...temps) + 0.5);
   const X = (t) => px0 + ((t - tLo) / (tHi - tLo)) * (px1 - px0);
-  g += `<text x="${(px0 + px1) / 2}" y="${top - capH - 8}" text-anchor="middle" class="xs-h">Temperature with depth, °C (model: median and 10–90%; dots: sensors)</text>`;
+  g += `<text x="${(px0 + px1) / 2}" y="${top - capH - 8}" text-anchor="middle" class="xs-h">${small ? "Temperature, °C" : "Temperature with depth, °C (model: median and 10–90%; dots: sensors)"}</text>`;
   g += `<rect x="${X(-CURTAIN_C).toFixed(1)}" y="${top}" width="${(X(CURTAIN_C) - X(-CURTAIN_C)).toFixed(1)}" height="${bottom - top}" class="xs-curtain"/>`;
   for (let t = tLo; t <= tHi; t++) {
     if ((tHi - tLo > 12 && t % 2) || t === 0) continue;
