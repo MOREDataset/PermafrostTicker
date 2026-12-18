@@ -16,13 +16,17 @@ function powerStep(st, d, l) {
   const v = batteryLow(b, now); // the visit priority's measure: the daily low
   const silent = silentAge(l);
   if (silent != null) return { key: "power", level: "act", text: `Check power and the Starlink link: no data for ${span(silent)}.`, anchor: "power" };
-  if (fin(v) && v <= cut + 0.3)
-    return {
-      key: "power",
-      level: "act",
-      text: `Plan a power visit soon: the battery's ${fin(now) && Math.abs(now - v) >= 0.05 ? "daily low" : "voltage"} is ${v.toFixed(2)} V, ${Math.max(0, v - cut).toFixed(2)} V above the ${cut.toFixed(1)} V ${st?.id === "DBSF10" ? "at which this station went silent" : "cutoff (DBSF10 went silent at 11.05 V)"}.`,
-      anchor: "power",
-    };
+  if (fin(v) && v <= cut + 0.3) {
+    // the status line and the power tile give the voltage; the step says why it cannot wait
+    const sun = b?.sun;
+    const dim = sun?.six_hour_days_from && (sun.today_hours ?? 0) < 6 ? dayMonth(sun.six_hour_days_from) : null;
+    const why = sun?.polar_night && dim
+      ? `no sun until ${dayMonth(sun.polar_night.end)}, and little solar charging before ${dim}`
+      : dim
+        ? `little solar charging before days reach 6 hours on ${dim}`
+        : `the battery's ${fin(now) && Math.abs(now - v) >= 0.05 ? "daily low" : "voltage"} is ${v.toFixed(2)} V, ${Math.max(0, v - cut).toFixed(2)} V above the ${cut.toFixed(1)} V cutoff`;
+    return { key: "power", level: "act", text: `Plan a power visit soon: ${why}.`, anchor: "power" };
+  }
   const c = b?.to_cutoff;
   if (b?.status === "declining" && fin(c?.days) && c.days <= 60)
     return { key: "power", level: c.days <= 14 ? "act" : "watch", text: `Plan a power visit before ${dayMonth(c.date)}: the battery trend reaches ${cut.toFixed(1)} V in about ${c.days} days.`, anchor: "power" };

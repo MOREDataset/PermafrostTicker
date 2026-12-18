@@ -784,7 +784,7 @@ export function maintenancePriority(live, battery, checks) {
   } else if (cut?.already) raise("critical", `battery at or below ${BATTERY.cutoff_v} V`);
   else if (cut?.days != null && cut.days <= 14) raise("critical", `battery trend reaches ${BATTERY.cutoff_v} V in about ${cut.days} days`);
   else if (cut?.days != null && cut.days <= 30) raise("high", `battery trend reaches ${BATTERY.cutoff_v} V in about ${cut.days} days`);
-  else if (lowNow(battery) <= BATTERY.cutoff_v + 0.3) raise("high", `battery daily low ${lowNow(battery).toFixed(2)} V, within 0.3 V of the ${BATTERY.cutoff_v} V at which a station went silent`);
+  else if (lowNow(battery) <= BATTERY.cutoff_v + 0.3) raise("high", `battery daily low ${lowNow(battery).toFixed(2)} V, near the ${BATTERY.cutoff_v.toFixed(1)} V cutoff`);
   else if (battery?.to_warn?.already) raise("medium", `battery below ${BATTERY.warn_v} V`);
   else if (battery?.to_warn?.days != null && battery.to_warn.days <= 14) raise("medium", `battery trend falls below ${BATTERY.warn_v} V in about ${battery.to_warn.days} days`);
   const warns = (checks || []).filter((c) => c.level === "warn");

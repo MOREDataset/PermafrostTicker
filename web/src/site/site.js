@@ -91,11 +91,11 @@ function render() {
         <h1 id="rp-title">${esc(title)}</h1>
         <div class="hero-sub">${
           st
-            ? `${esc(st.name)} · weather and soil station online through ${esc(st.connectivity)} · elevation ${fmtInt(st.elev_ft)} ft (${fmtInt(st.elev_ft * 0.3048)} m)${st.position?.status === "listed" ? " as surveyed" : ` from ${esc(st.position?.elev_source || "the station list")}`}`
+            ? `Weather and soil station online through ${esc(st.connectivity)} · elevation ${fmtInt(st.elev_ft)} ft (${fmtInt(st.elev_ft * 0.3048)} m)${st.position?.status === "listed" ? " as surveyed" : ` from ${esc(st.position?.elev_source || "the station list")}`}`
             : `Clicked location · nearest GEOTITAN station ${esc(near.s.id)}, ${near.km.toFixed(1)} km ${near.dir}`
         }</div>
         ${st?.location_note ? `<div class="flag">Location: ${esc(st.location_note)}${st.position?.listed ? ` <a href="#position">Evidence ↓</a>` : ""}</div>` : ""}
-        ${st?.depth_unverified ? `<div class="flag">Soil sensor depths unverified: ${esc(st.depth_unverified)}.</div>` : ""}
+        ${st?.depth_unverified ? `<div class="flag" id="hero-depth-flag">Soil sensor depths unverified: ${esc(st.depth_unverified)}.</div>` : ""}
         <div class="hero-coords"><span class="mono">${esc(formatSigned(lat, lon, 5))}</span> <button class="copy" data-copy="${esc(formatSigned(lat, lon, 5))}" title="Copy decimal latitude, longitude">⧉</button>${mgrs ? ` · MGRS <span class="mono">${esc(mgrs)}</span> <button class="copy" data-copy="${esc(mgrs)}" title="Copy MGRS">⧉</button>` : ""}</div>
         <div id="hero-status" class="hero-status"></div>
       </div>
@@ -206,7 +206,10 @@ async function vitalsCard(st) {
   const l = live?.find((x) => x.id === st.id) || null;
   const p = d ? PRIORITY[d.priority.level] : null;
   // the status and what to do about it, each step linked to its evidence below
-  const steps = nextStepsHtml(nextSteps(st, d, l, learn?.stations?.[st.id] || null, { max: 5 }), { headingTag: "h2" });
+  const todo = nextSteps(st, d, l, learn?.stations?.[st.id] || null, { max: 5 });
+  const steps = nextStepsHtml(todo, { headingTag: "h2" });
+  // a sensor step says what the depth flag says, as something to do: keep one of them
+  if (todo.some((x) => x.key === "sensors")) $("hero-depth-flag")?.remove();
   if (p)
     $("hero-status").innerHTML = `<div class="prio prio-${p.cls}" role="status"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>${steps}`;
   const v = vitals({ st, d, l, rows, battery: rec?.battery, mode: "report" });

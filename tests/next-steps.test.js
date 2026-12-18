@@ -91,4 +91,9 @@ test("power goes by the daily low, like the visit priority, and shows the readin
   assert.match(t.sub, /daily low 11\.21 V, 0\.21 V above the 11\.0 V cutoff/);
   const s = nextSteps(st, { battery: b }, { batt_v: 11.51, age_min: 40, lag_min: 20 }, null);
   assert.match(s[0].text, /daily low is 11\.21 V/);
+  // in the dark months the step says why the visit cannot wait for the Sun
+  const dark = { ...b, sun: { today_hours: 3, polar_night: null, six_hour_days_from: "2027-01-28" } };
+  assert.equal(nextSteps(st, { battery: dark }, { batt_v: 11.51, age_min: 40, lag_min: 20 }, null)[0].text, "Plan a power visit soon: little solar charging before days reach 6 hours on 28 Jan.");
+  const night = { ...b, sun: { today_hours: 0, polar_night: { start: "2026-12-05", end: "2027-01-08", days: 35 }, six_hour_days_from: "2027-02-05" } };
+  assert.equal(nextSteps(st, { battery: night }, { batt_v: 11.51, age_min: 40, lag_min: 20 }, null)[0].text, "Plan a power visit soon: no sun until 8 Jan, and little solar charging before 5 Feb.");
 });

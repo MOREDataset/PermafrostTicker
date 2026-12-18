@@ -53,7 +53,7 @@ async function passTable(box, lat, lon, tz) {
   const rows = [...bySat.values()].sort((a, b) => a[0].rise - b[0].rise);
   const short = (p) => `<span class="nw">${hm(p.rise)} (${p.maxEl.toFixed(0)}°)</span>`;
   box.innerHTML = list.length
-    ? `<div class="scroll"><table class="data passes"><thead><tr><th>Satellite</th><th>Instrument</th><th>Next rise above 20°</th><th>Highest</th><th>Direction</th><th>In view</th><th>Passes in 72&nbsp;h</th><th>Following passes, UTC (highest elevation)</th></tr></thead><tbody>
+    ? `<div class="scroll" tabindex="0"><table class="data passes"><thead><tr><th>Satellite</th><th>Instrument</th><th>Next rise above 20°</th><th>Highest</th><th>Direction</th><th>In view</th><th>Passes in 72&nbsp;h</th><th>Following passes, UTC (highest elevation)</th></tr></thead><tbody>
       ${rows
         .map((ps) => {
           const p = ps[0];
@@ -106,7 +106,7 @@ async function sarBox(box, kind, lat, lon) {
     while (t < Date.now() - DAY) t += repeat * DAY;
     return new Date(t).toISOString().slice(0, 16).replace("T", " ");
   };
-  box.innerHTML = `<div class="scroll"><table class="data"><thead><tr><th>Satellite</th><th>Path / frame</th><th>Pass</th><th>Scenes</th><th>Latest (UTC)</th><th>Next if the ${repeat}-day pattern holds</th></tr></thead><tbody>
+  box.innerHTML = `<div class="scroll" tabindex="0"><table class="data"><thead><tr><th>Satellite</th><th>Path / frame</th><th>Pass</th><th>Scenes</th><th>Latest (UTC)</th><th>Next if the ${repeat}-day pattern holds</th></tr></thead><tbody>
     ${rows
       .map(
         (g) => `<tr><td>${esc(g.platform)}</td><td>${esc(g.path ?? "–")} / ${esc(g.frame ?? "–")}</td><td>${esc((g.dir || "").toLowerCase())}</td><td>${g.times.size}</td>

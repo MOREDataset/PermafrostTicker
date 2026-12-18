@@ -80,6 +80,12 @@ test("glance tiles say a lot in few words, and flag a silent station", async () 
   assert.equal(by.outlook.value, "−3.2 °C by 30 Dec");
   assert.equal(by.access.value, "Not yet");
   assert.match(by.access.sub, /needs −5 °C/);
+  // with the day of the mean, the tile says which day it describes (the hourly stripes may differ)
+  const dated = { ...d, access: { ...d.access, soil: { ...d.access.soil, date: "2026-12-16" } } };
+  const acc = glanceTiles(st, dated, { batt_v: 11.9, age_min: 30, soil_c: {} }).find((t) => t.key === "access");
+  assert.equal(acc.sub, "30 cm daily mean −2.1 °C on 16 Dec, needs −5 °C");
+  const { accessText } = await import("../web/src/lib/decision-text.js");
+  assert.match(accessText(dated.access), /^Soil at 30 cm averaged −2\.1 °C on 16 Dec \(criterion −5 °C, 23 °F\)\./);
   const silent = glanceTiles(st, d, { batt_v: 11.05, age_min: 50 * 60, soil_c: { 0: -0.2, 15: -0.1, 30: 0.1 } });
   assert.equal(silent[0].level, "act");
   assert.match(silent[0].sub, /silent for 2\.1 days/);

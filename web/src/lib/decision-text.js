@@ -89,10 +89,11 @@ export function accessText(a) {
   if (!a) return "No access indicator.";
   const parts = [];
   const c = a.criteria;
+  const soilIs = a.soil?.date ? `averaged ${n1(a.soil.latest_c)} °C on ${dayMonth(a.soil.date)}` : `is ${n1(a.soil?.latest_c)} °C`;
   if (!a.soil?.available) parts.push(`No ${c.depth_cm} cm soil sensor at this station, so the soil criterion cannot be checked.`);
-  else if (a.soil.met) parts.push(`Soil at ${c.depth_cm} cm is ${n1(a.soil.latest_c)} °C: meets the ${n0(c.soil_c)} °C criterion.`);
+  else if (a.soil.met) parts.push(`Soil at ${c.depth_cm} cm ${soilIs}: meets the ${n0(c.soil_c)} °C criterion.`);
   else {
-    let s = `Soil at ${c.depth_cm} cm is ${n1(a.soil.latest_c)} °C (criterion ${n0(c.soil_c)} °C, 23 °F).`;
+    let s = `Soil at ${c.depth_cm} cm ${soilIs} (criterion ${n0(c.soil_c)} °C, 23 °F).`;
     if (a.soil.p_by_end != null) s += ` Chance of reaching it by ${dayMonth(a.soil.end_date)}: ${pct(a.soil.p_by_end)}${a.soil.likely_date ? `, most likely from about ${dayMonth(a.soil.likely_date)}` : ""}.`;
     else if (a.soil.zero_curtain_days) s += ` It has stayed within 0.5 °C of 0 °C for ${a.soil.zero_curtain_days} days (the zero curtain), so no chance is given: the outlook cannot time when that ends.`;
     parts.push(s);
@@ -234,7 +235,9 @@ export function glanceTiles(st, d, l = null) {
   if (a?.soil?.available) {
     const c = a.criteria;
     const value = a.both_met ? "Both criteria met" : a.soil.met ? "Soil met, snow not" : "Not yet";
-    const sub = a.soil.met ? `snow ${a.snow?.model_cm != null ? `${Math.round(a.snow.model_cm)} cm (model)` : "unknown"}, needs ${c.snow_cm} cm` : `${c.depth_cm} cm at ${n1(a.soil.latest_c)} °C, needs ${n0(c.soil_c)} °C`;
+    // the check uses the last complete day's mean, so say which day: the hourly stripes may already differ
+    const soilNow = a.soil.date ? `${c.depth_cm} cm daily mean ${n1(a.soil.latest_c)} °C on ${dayMonth(a.soil.date)}` : `${c.depth_cm} cm at ${n1(a.soil.latest_c)} °C`;
+    const sub = a.soil.met ? `snow ${a.snow?.model_cm != null ? `${Math.round(a.snow.model_cm)} cm (model)` : "unknown"}, needs ${c.snow_cm} cm` : `${soilNow}, needs ${n0(c.soil_c)} °C`;
     // the DNR criteria are set for the North Slope: elsewhere they are a reference, not a decision
     if (a.applies === false) tiles.push({ key: "access", label: "Tundra access", value, sub: `${sub} · North Slope rule, reference only`, level: "info" });
     else tiles.push({ key: "access", label: "Tundra access", value, sub, level: accessLevel(a) });
