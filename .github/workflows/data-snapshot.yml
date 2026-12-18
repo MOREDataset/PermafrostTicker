@@ -1,0 +1,67 @@
+# A copy of the site's live data and of the model downloads kept between hourly runs, for building and
+# checking the prediction models on real station records outside GitHub. Everything in it is already
+# public (the site's data files) or open data (Open-Meteo / ERA5, CC BY 4.0).
+# Run it from the Actions tab ("Run workflow"); the files land on the data-snapshot branch.
+name: Data snapshot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [geotitan-globe]
+    paths: [".github/workflows/data-snapshot.yml"]
+
+permissions:
+  contents: write # push the data-snapshot branch
+  actions: read # see whether a Pages deploy is still running
+
+concurrency:
+  group: data-snapshot
+  cancel-in-progress: true
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for any Pages deploy still running, so the copy has the newest data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 60); do
+            n=$(gh api "repos/${{ github.repository }}/actions/workflows/pages.yml/runs?branch=geotitan-globe&per_page=5" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            if [ "$n" = "0" ]; then break; fi
+            echo "A Pages deploy is still running; waiting."; sleep 15
+          done
+      - name: Restore the model downloads kept between runs
+        uses: actions/cache/restore@v4
+        with:
+          path: .era5-cache
+          key: era5-restore-only
+          restore-keys: era5-
+      - name: Copy the site's live data and the model downloads
+        run: |
+          site="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/data/live"
+          mkdir -p "$RUNNER_TEMP/snap/live" "$RUNNER_TEMP/snap/cache"
+          for f in stations decisions learning forecast_archive; do
+            curl -sfL "$site/$f.json" -o "$RUNNER_TEMP/snap/live/$f.json" || echo "missing $f.json"
+          done
+          for id in $(jq -r '.stations[].id' web/public/data/stations.json); do
+            for f in record era5 era5soil; do
+              curl -sfL "$site/${id}_$f.json" -o "$RUNNER_TEMP/snap/live/${id}_$f.json" || echo "missing ${id}_$f.json"
+            done
+          done
+          cp web/public/data/stations.json "$RUNNER_TEMP/snap/stations_meta.json"
+          if [ -d .era5-cache ]; then cp .era5-cache/*.json "$RUNNER_TEMP/snap/cache/" || true; fi
+          ls -la "$RUNNER_TEMP/snap/live" "$RUNNER_TEMP/snap/cache"
+          du -sh "$RUNNER_TEMP/snap"
+      - name: Publish them on the data-snapshot branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan data-snapshot
+          git rm -rf -q --cached .
+          rm -rf snap && cp -r "$RUNNER_TEMP/snap" snap
+          git add snap
+          git commit -q -m "Data snapshot, $(date -u +'%d %b %Y %H:%M UTC')"
+          git push -f origin data-snapshot

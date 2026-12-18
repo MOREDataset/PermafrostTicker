@@ -23,6 +23,7 @@ import { SATELLITES } from "../web/src/satellite-catalog.js";
 import { historyUrl, soilUrl, packClimate, mergeClimate, fetchRecent } from "../web/src/lib/era5.js";
 import * as D from "../worker/decide.js";
 import * as L from "../worker/learn.js";
+import { ensHourlyUrl, packHourlyEnsemble } from "../worker/ensemble.js";
 
 const out = new URL("../dist/data/live/", import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -124,7 +125,7 @@ const year = new Date().getUTCFullYear();
 // fresh ones. Older files carried the station id only and were made at the listed position: they are
 // renamed where the position has not changed and dropped where it has.
 const tag = (st) => `${st.id}_${st.lat.toFixed(4)}_${st.lon.toFixed(4)}`;
-const names = (st) => ({ hist: `hist_${year}`, rec: "recent", soil: "soil", ens: "ens", snow: "snow" });
+const names = (st) => ({ hist: `hist_${year}`, rec: "recent", soil: "soil", ens: "ens", ensh: "ensh", snow: "snow" });
 const files = (st) => Object.fromEntries(Object.entries(names(st)).map(([k, n]) => [k, new URL(`${tag(st)}_${n}.json`, CACHE)]));
 for (const st of stations) {
   for (const [k, n] of Object.entries(names(st))) {
@@ -145,6 +146,12 @@ for (const st of stations) {
   const f = files(st);
   if (!fresh(f.ens, 3 * HOUR))
     await attempt(`${st.id}: ECMWF ensemble`, async () => writeFileSync(f.ens, JSON.stringify({ url: ensUrl(st), ...(await getJSON(ensUrl(st))), fetched: new Date().toISOString() })));
+  // hourly members (air, wind, gusts, sunshine, snow) for field-visit weather, charging and freezing: every 6 hours,
+  // when ECMWF has a new run
+  if (!fresh(f.ensh, 6 * HOUR))
+    await attempt(`${st.id}: ECMWF ensemble, hourly`, async () =>
+      writeFileSync(f.ensh, JSON.stringify({ url: ensHourlyUrl(st), ...packHourlyEnsemble(await getJSON(ensHourlyUrl(st))), fetched: new Date().toISOString() })),
+    );
   if (!fresh(f.snow, HOUR))
     await attempt(`${st.id}: model snow depth`, async () => {
       const j = await getJSON(snowUrl(st));
