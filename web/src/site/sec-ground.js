@@ -5,6 +5,7 @@ import { kersten, stefanDepth, latentHeat, usdaTexture } from "../lib/frozen.js"
 import { esc, fmt, fmtInt, block, failed, addSource, report } from "./util.js";
 import { mappedClasses, inAlaskaBox } from "./geo.js";
 import { brief, briefSkip } from "./brief.js";
+import { freezeSection } from "./sec-freeze.js";
 
 export async function groundSection(root, ctx, climateP) {
   const { lat, lon, st } = ctx;
@@ -12,6 +13,7 @@ export async function groundSection(root, ctx, climateP) {
   const soilBox = block(root, "Soil profile (SoilGrids 2.0, 250 m)", ["model"]);
   const calcBox = block(root, "Thaw and frost depth estimate (Stefan, Kersten conductivity)", ["calc"], { wide: true });
   report.sections.ground = {};
+  freezeSection(root, ctx).catch(() => {});
 
   // ---- mapped classes
   (async () => {

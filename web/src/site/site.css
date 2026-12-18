@@ -418,3 +418,39 @@ details.block.fold { align-self: start; }
   #report { padding: 12px 12px 32px; }
   .hero-media .photo { aspect-ratio: 2 / 1; }
 }
+
+/* ---- battery outlook and field days (sec-decide.js) */
+.kv.tight { margin: 8px 0; max-width: 560px; }
+.kv.tight dd { text-align: left; }
+table.chance-row td { text-align: center; font-variant-numeric: tabular-nums; }
+table.chance-row th { text-align: left; white-space: nowrap; }
+table.data tr.best td { background: rgba(63, 191, 106, 0.14); }
+[data-theme="field"] table.data tr.best td { background: #e3f3e8; }
+
+/* ---- ground model learned from the station (sec-freeze.js, lib/xsection.js) */
+.exp-flag { border: 1px dashed var(--c-learn); border-radius: 8px; padding: 6px 10px; background: rgba(255, 138, 176, 0.08); }
+.xs-box { margin: 8px 0; background: rgba(0, 0, 0, 0.22); border: 1px solid var(--line); border-radius: 9px; padding: 8px; }
+.xs-box figcaption { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+svg.xsec { display: block; font-family: inherit; }
+.xsec .xs-frame { fill: none; stroke: var(--line); }
+.xsec .xs-snow { fill: #f4f8ff; stroke: #b8c6e0; }
+.xsec .xs-snowlab { font-size: 10.5px; fill: #1b2a44; font-weight: 600; }
+.xsec .xs-h { font-size: 11.5px; fill: var(--ink-2); font-weight: 600; }
+.xsec .xs-layer { font-size: 11px; fill: #1b2233; font-weight: 700; }
+.xsec .xs-layer.xs-on-dark { fill: #fff; }
+.xsec .xs-lab { font-size: 10px; fill: var(--ink-3); font-variant-numeric: tabular-nums; }
+.xsec .xs-b { fill: var(--ink); font-weight: 700; }
+.xsec .xs-tick { stroke: var(--ink-3); }
+.xsec .xs-grid { stroke: rgba(255, 255, 255, 0.08); }
+.xsec .xs-zero { stroke: var(--ink-2); stroke-dasharray: 3 3; }
+.xsec .xs-curtain { fill: rgba(239, 227, 180, 0.18); }
+.xsec .xs-band { fill: rgba(124, 183, 255, 0.28); stroke: none; }
+.xsec .xs-med { fill: none; stroke: #7cb7ff; stroke-width: 2; }
+.xsec .xs-obs { fill: #ffd166; stroke: #1b2233; stroke-width: 1.2; }
+[data-theme="field"] .exp-flag { border-color: #9b1b4b; background: #fff; }
+[data-theme="field"] .xs-box { background: #fff; border: 2px solid #000; }
+[data-theme="field"] .xs-box figcaption, [data-theme="field"] .xsec .xs-h, [data-theme="field"] .xsec .xs-lab { color: #000; fill: #000; }
+[data-theme="field"] .xsec .xs-grid { stroke: rgba(0, 0, 0, 0.12); } [data-theme="field"] .xsec .xs-zero { stroke: #000; }
+[data-theme="field"] .xsec .xs-band { fill: rgba(11, 79, 156, 0.22); } [data-theme="field"] .xsec .xs-med { stroke: #0b4f9c; }
+[data-theme="field"] .xsec .xs-obs { fill: #7a4200; stroke: #fff; }
+[data-theme="field"] .xsec .xs-curtain { fill: rgba(94, 74, 0, 0.12); }

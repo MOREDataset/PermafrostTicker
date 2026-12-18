@@ -17,7 +17,7 @@ import { decisionSection } from "./sec-decide.js";
 import { learnSection } from "./sec-learn.js";
 import { getPhotos, photoDate, getLearning } from "../lib/learning.js";
 import { nextSteps, nextStepsHtml } from "../lib/next-steps.js";
-import { getDecisions, PRIORITY } from "../lib/decisions.js";
+import { getDecisions, PRIORITY, dtg } from "../lib/decisions.js";
 import { vitals } from "../lib/vitals-view.js";
 import { getSeries, getRecord } from "../data.js";
 import { aerialHtml, fitZoom, ESRI_CREDIT } from "../lib/aerial.js";
@@ -188,7 +188,7 @@ function render() {
   onSources(renderSources);
   renderSources();
 
-  $("rp-foot").innerHTML = `<p>Generated ${esc(inOffset(report.generated, 0, "UTC"))} by the GEOTITAN ${STATIC ? "preview site (GitHub Pages)" : "site"}.
+  $("rp-foot").innerHTML = `<p>Generated ${esc(inOffset(report.generated, 0, "UTC"))} (${esc(dtg(report.generated))}) by the GEOTITAN ${STATIC ? "preview site (GitHub Pages)" : "site"}.
     Observed, model, map and satellite values are marked as such; check them against the sources before using them in design.</p>${footerHtml()}`;
 }
 
@@ -213,9 +213,9 @@ async function vitalsCard(st) {
   if (p)
     $("hero-status").innerHTML = `<div class="prio prio-${p.cls}" role="status"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>${steps}`;
   const v = vitals({ st, d, l, rows, battery: rec?.battery, mode: "report" });
-  if (l?.time) $("vitals-when").textContent = `latest record ${dayTime(l.time, -9, "AKST")}`;
+  if (l?.time) $("vitals-when").innerHTML = `latest record ${esc(dayTime(l.time, -9, "AKST"))} · <abbr title="Date-time group, UTC">${esc(dtg(l.time))}</abbr>`;
   $("vitals-body").innerHTML = `<div class="vit-grid">
-      <div class="vit-now">${v.now}${v.next ? `<h3 class="vit-h">Next two weeks</h3>${v.next}` : ""}</div>
+      <div class="vit-now">${v.now}${v.next ? `<h3 class="vit-h">Next two weeks</h3>${v.next}` : ""}${v.visits ? `<h3 class="vit-h">Field days <span class="h-when">wind chill in the work window</span></h3>${v.visits}` : ""}</div>
       ${v.stripes ? `<figure class="vit-stripes"><h3 class="vit-h">Thermal stripes: air and soil, last 7 days, hourly</h3><div class="stripes-box">${v.stripes}</div>
         <figcaption>${esc(v.damping)} The pale band is the zero curtain, where soil water is freezing or thawing and the temperature holds near 0 °C.</figcaption></figure>` : ""}
     </div>`;

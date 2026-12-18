@@ -1,7 +1,7 @@
 // "Next steps" for a station: the decision tools and the learning loop turned into a short list of
 // things to do, most urgent first, each linked to its evidence in the site report. Shared by the data
 // column on the globe and the site report. No browser imports, so the rules are tested in Node.
-import { LEVEL, dayMonth, silentAge, batteryLow } from "./decision-text.js";
+import { LEVEL, dayMonth, silentAge, batteryLow, silentBy } from "./decision-text.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fin = (v) => v != null && Number.isFinite(v);
@@ -16,10 +16,18 @@ function powerStep(st, d, l) {
   const v = batteryLow(b, now); // the visit priority's measure: the daily low
   const silent = silentAge(l);
   if (silent != null) return { key: "power", level: "act", text: `Check power and the Starlink link: no data for ${span(silent)}.`, anchor: "power" };
+  // the battery outlook (worker/battery.js): when the daily dip is likely to reach the cutoff
+  const bo = d?.battery_outlook;
+  const s = bo && !bo.external_power && !bo.too_short && !bo.silent_now ? bo.silent : null;
+  const sun = b?.sun;
+  const dim = sun?.six_hour_days_from && (sun.today_hours ?? 0) < 6 ? dayMonth(sun.six_hour_days_from) : null;
+  if (s?.median_date && s.p10_date && (fin(v) && v <= cut + 0.3 || (silentBy(bo, 28)?.p ?? 0) >= 0.25)) {
+    const dark = sun?.polar_night ? `; no sun until ${dayMonth(sun.polar_night.end)}` : dim ? `; little solar charging before ${dim}` : "";
+    const soon = (silentBy(bo, 14)?.p ?? 0) >= 0.25 || (fin(v) && v <= cut + 0.3);
+    return { key: "power", level: soon ? "act" : "watch", text: `Plan a power visit before ${dayMonth(s.p10_date)}: the battery likely runs flat around ${dayMonth(s.median_date)}${dark}.`, anchor: "battery-outlook" };
+  }
   if (fin(v) && v <= cut + 0.3) {
     // the status line and the power tile give the voltage; the step says why it cannot wait
-    const sun = b?.sun;
-    const dim = sun?.six_hour_days_from && (sun.today_hours ?? 0) < 6 ? dayMonth(sun.six_hour_days_from) : null;
     const why = sun?.polar_night && dim
       ? `no sun until ${dayMonth(sun.polar_night.end)}, and little solar charging before ${dim}`
       : dim

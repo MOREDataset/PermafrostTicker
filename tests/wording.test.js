@@ -92,3 +92,9 @@ test("glance tiles say a lot in few words, and flag a silent station", async () 
   assert.equal(silent[1].value, "Near 0 °C");
   assert.equal(silent[1].label, "Ground (last record)");
 });
+
+test("date-time group: DDHHMMZ MON YY in UTC", async () => {
+  const { dtg } = await import("../web/src/lib/decision-text.js");
+  assert.equal(dtg("2026-12-18T06:00:00-09:00"), "181500Z DEC 26");
+  assert.equal(dtg(Date.UTC(2027, 0, 1, 0, 5)), "010005Z JAN 27");
+});

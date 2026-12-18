@@ -85,6 +85,14 @@ const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
  * @param {(number|null)[]} temp  daily mean air temperature, °C
  * @param {{snow?: (number|null)[], precip?: (number|null)[], window?: number}} extra
  */
+/** Sample standard deviation (n − 1), or null with fewer than 2 values. */
+function sampleSd(v) {
+  const x = v.filter((a) => a != null && Number.isFinite(a));
+  if (x.length < 2) return null;
+  const m = x.reduce((s, a) => s + a, 0) / x.length;
+  return Math.sqrt(x.reduce((s, a) => s + (a - m) ** 2, 0) / (x.length - 1));
+}
+
 export function climateSummary(time, temp, { snow = null, precip = null, window = 30 } = {}) {
   // drop trailing days that are not yet in the reanalysis
   let last = temp.length - 1;
@@ -227,6 +235,11 @@ export function climateSummary(time, temp, { snow = null, precip = null, window 
     freezing: {
       mean: mean(recentWinters.map((w) => w.freezingIndex)),
       design: coldest.length === 3 ? mean(coldest.map((w) => w.freezingIndex)) : null,
+      // UFC 3-130-01 (2024) §2-5.3: the modern design freezing index, mean + 1.5 standard deviations of the
+      // latest 30 winters, which pavement and foundation designs are to use; the traditional index above
+      // (mean of the 3 coldest of 30) is kept beside it
+      sd: sampleSd(recentWinters.map((w) => w.freezingIndex)),
+      designModern: recentWinters.length >= 10 ? mean(recentWinters.map((w) => w.freezingIndex)) + 1.5 * sampleSd(recentWinters.map((w) => w.freezingIndex)) : null,
       designSeasons: coldest.map((w) => w.label),
       n: recentWinters.length,
       span: span(recentWinters, "label"),

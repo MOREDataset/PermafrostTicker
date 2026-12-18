@@ -5,7 +5,8 @@ import { getRecord } from "../data.js";
 import { dailyMinVolts } from "../../../worker/decide.js";
 import { DEPTH_COLOURS } from "../lib/palette.js";
 import { timeChart, attachHover } from "../lib/svgchart.js";
-import { getDecisions, PRIORITY, batteryText, accessText, accessLevel, soilOutlookText, headlineSoil, groundNowText, curtainHeld, dayMonth, chance, silentAge } from "../lib/decisions.js";
+import { getDecisions, PRIORITY, batteryText, accessText, accessLevel, soilOutlookText, headlineSoil, groundNowText, curtainHeld, dayMonth, dayName, chance, silentAge, batteryOutlookText, visitText } from "../lib/decisions.js";
+import { visitStrip, visitLegend, RISK_ZONES } from "../lib/vitals.js";
 import { esc, fmt, block, addSource, report } from "./util.js";
 import { brief, briefSkip } from "./brief.js";
 
@@ -32,6 +33,8 @@ export async function decisionSection(root, ctx) {
     return;
   }
   const prioBox = block(root, "Maintenance priority and power", ["calc"], { id: "power" });
+  const battBox = block(root, "When the battery runs flat", ["obs", "model", "calc"], { id: "battery-outlook" });
+  const visitBox = block(root, "Field days, next 15: wind chill and gusts in the work window", ["model", "calc"], { wide: true, id: "visits" });
   const accessBox = block(root, "Winter ground access (tundra-travel criteria)", ["obs", "model", "calc"], { id: "access" });
   const outBox = block(root, "Ground temperature outlook, next 14 days", ["obs", "model", "calc"], { wide: true, id: "outlook" });
   const checkBox = block(root, "Automated sensor checks", ["calc"]);
@@ -41,7 +44,7 @@ export async function decisionSection(root, ctx) {
   const d = all?.stations?.[st.id];
   if (!d) {
     const msg = `<div class="muted">The decision tools have not run for this station yet (they are computed every hour with the station files).</div>`;
-    for (const b of [prioBox, accessBox, outBox, checkBox, cardBox]) b.innerHTML = msg;
+    for (const b of [prioBox, battBox, visitBox, accessBox, outBox, checkBox, cardBox]) b.innerHTML = msg;
     for (const k of ["priority", "outlook", "access"]) briefSkip(k);
     return;
   }
@@ -53,11 +56,11 @@ export async function decisionSection(root, ctx) {
   const p = PRIORITY[d.priority.level];
   const live = ctx.live;
   prioBox.innerHTML = `<div class="prio prio-${p.cls}"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${p.label}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>
-    <p>${esc(batteryText(d.battery, live?.batt_v ?? null, silentAge(live), st.id))}</p>
+    <p>${esc(batteryText(d.battery, live?.batt_v ?? null, silentAge(live), st.id, d.battery_outlook))}</p>
     <div class="chart-slot"></div>
-    <div class="note">Robust (Theil–Sen) trend of each day's lowest voltage over the last 14 days, with an approximate 90% range for the dates.
+    <div class="note">${d.battery_outlook?.ahead?.length && !d.battery_outlook.silent_now ? `Yellow: each day's low over the next 30 days from the run-flat model below (median and 80% range).` : `Robust (Theil–Sen) trend of each day's lowest voltage over the last 14 days, with an approximate 90% range for the dates.`}
     Thresholds: 12.2 V (low-battery flag) and 11.0 V (DBSF10 went silent at 11.05 V on 15 Dec 2026). Cold lowers a lead-acid battery's voltage too, so read this as a trend, not a state of charge.</div>`;
-  brief("priority", { level: p.cls, text: `${d.priority.reasons.length ? `${p.label}: ${d.priority.reasons.join("; ")}.` : "Nothing needs a visit now."} ${batteryText(d.battery, live?.batt_v ?? null, silentAge(live), st.id)}`, href: "#decide" });
+  brief("priority", { level: p.cls, text: `${d.priority.reasons.length ? `${p.label}: ${d.priority.reasons.join("; ")}.` : "Nothing needs a visit now."} ${batteryText(d.battery, live?.batt_v ?? null, silentAge(live), st.id, d.battery_outlook)}`, href: "#decide" });
   getRecord(st)
     .then((rec) => {
       const days = dailyMinVolts(rec.battery).slice(-30);
@@ -65,15 +68,22 @@ export async function decisionSection(root, ctx) {
       const x = days.map((r) => noonAkst(r.day));
       const series = [{ name: "Daily lowest voltage", colour: "#9fdc6a", x, y: days.map((r) => r.min) }];
       const b = d.battery;
-      if (b.status === "declining" && b.trend_now_v != null) {
+      const bo = d.battery_outlook;
+      const bands = [];
+      if (bo?.ahead?.length && !bo.silent_now) {
+        const ax = bo.ahead.map((r) => noonAkst(r.date));
+        bands.push({ name: "Outlook, 80% range", colour: "#ffd166", x: ax, lo: bo.ahead.map((r) => r.low.p10), hi: bo.ahead.map((r) => r.low.p90), opacity: 0.28 });
+        series.push({ name: "Outlook, median", colour: "#ffd166", x: [x.at(-1), ...ax], y: [days.at(-1).min, ...bo.ahead.map((r) => r.low.p50)], dash: "6 4", width: 1.6 });
+      } else if (b.status === "declining" && b.trend_now_v != null) {
         const now = Date.now();
         const end = Math.min(now + 30 * DAY, b.to_cutoff?.date ? noonAkst(b.to_cutoff.date) + DAY : now + 30 * DAY);
         const tx = [x[0], now, end];
         series.push({ name: "Trend and projection", colour: "#ffd166", x: tx, y: tx.map((t) => b.trend_now_v + (b.slope_v_per_day * (t - now)) / DAY), dash: "6 4", width: 1.6, gapMs: 1e12 });
       }
       prioBox.querySelector(".chart-slot").innerHTML = timeChart({
-        title: `Daily lowest battery voltage at ${st.id} with its trend`,
+        title: bands.length ? `Daily lowest battery voltage at ${st.id}, last 30 days, and the 30-day outlook` : `Daily lowest battery voltage at ${st.id} with its trend`,
         series,
+        bands,
         refLines: [{ y: 12.2, label: "12.2 V low", colour: "#f0a53a" }, { y: 11.0, label: "11.0 V silent", colour: "#e5534b" }],
         yUnit: "V",
         width: 520,
@@ -85,6 +95,49 @@ export async function decisionSection(root, ctx) {
       attachHover(prioBox);
     })
     .catch(() => {});
+
+  // ---- when the battery runs flat (worker/battery.js)
+  const bo = d.battery_outlook;
+  if (!bo) battBox.innerHTML = `<div class="muted">Not enough battery record for an outlook yet.</div>`;
+  else {
+    const s = bo.silent;
+    const rows = s?.p_by?.length
+      ? s.p_by.slice(0, 8).map((x) => `<td><span class="nw">${esc(dayMonth(x.date))}</span><br><b>${chance(x.p)}</b></td>`).join("")
+      : "";
+    const pm = (v, d = 3) => (v?.p50 == null ? "–" : `${fmt(v.p50, d)} ± ${fmt(v.sd, d)}`);
+    battBox.innerHTML = `<p>${esc(batteryOutlookText(bo))}</p>
+      ${rows && !bo.silent_now ? `<div class="scroll" tabindex="0"><table class="data chance-row"><caption class="sr-only">Chance the station has gone silent by each date</caption><tbody><tr><th scope="row">Chance silent by</th>${rows}</tr></tbody></table></div>` : ""}
+      ${bo.trend_v_per_week ? `<dl class="kv tight">
+        <dt>Resting voltage (day's median)</dt><dd>${fmt(bo.last_median_v, 2, " V")} on ${esc(dayMonth(bo.last_day))}</dd>
+        <dt>Trend</dt><dd>${pm(bo.trend_v_per_week)} V a week</dd>
+        <dt>Daily dip under load</dt><dd>median ${fmt(bo.dips_v?.median, 2, " V")}, largest ${fmt(bo.dips_v?.max, 2, " V")}${bo.dips_v?.growth_v_per_week ? `, growing ${fmt(bo.dips_v.growth_v_per_week, 3)} V a week` : ""}</dd>
+        <dt>Cold effect</dt><dd>${pm(bo.cold_v_per_c, 4)} V per °C of air</dd>
+        ${bo.swap_or_charge_on ? `<dt>Record used</dt><dd>since a new battery or charge on ${esc(dayMonth(bo.swap_or_charge_on))}</dd>` : ""}
+      </dl>` : ""}
+      <details class="methods"><summary>How this works, and how well it did</summary>
+        <p>${esc(bo.method || "")}</p>
+        <p>The day's median voltage stands in for the resting voltage; the low comes when the modem calls. The filter learns the trend, how much the sun lifts the battery and how much the cold pulls it down, each with its uncertainty, so the runs spread as they look further ahead. A station stops when a dip reaches about 10.9 V: DBSF10 logged through dips to 11.00 V and went silent on 15 Dec 2026 after one to 11.05 V.</p>
+        <p><b>Replays at DBSF10</b> (learning stopped on each date, run on with the air temperature that happened): from 10 Nov, 17 Nov, 1 Dec and 8 Dec the 10–90% range held the real date (15 Dec); from 24 Nov it was too late (19 Dec onwards). One station and one failure: a first check, not a skill score.</p>
+      </details>`;
+  }
+
+  // ---- field days (worker/fieldwx.js)
+  const v = d.visits;
+  if (!v?.days?.length) visitBox.innerHTML = `<div class="muted">No hourly ensemble forecast for this station yet.</div>`;
+  else {
+    addSource({ id: "tbmed508", name: "US Army TB MED 508: Prevention and Management of Cold-Weather Injuries (2005)", what: "Cold-injury risk from wind chill used for the field-day risk zones", url: "https://apps.dtic.mil/sti/pdfs/ADA433435.pdf" });
+    addSource({ id: "eccc-wc", name: "Environment and Climate Change Canada: Wind chill index and frostbite times", what: "Wind chill formula (2001 US/Canada index) and minutes to frostbite by band", url: "https://www.canada.ca/en/environment-climate-change/services/weather-health/wind-chill-cold-weather/wind-chill-index.html" });
+    const vt = visitText(v);
+    const zone = Object.fromEntries(RISK_ZONES.map((z) => [z.key, z.label]));
+    visitBox.innerHTML = `<p>${esc(vt.text)}</p>
+      <figure class="vw-box">${visitStrip(v, { width: 760, plotH: 110 })}${visitLegend()}</figure>
+      <details class="methods"><summary>Day by day</summary><div class="scroll" tabindex="0"><table class="data"><thead><tr><th>Day</th><th>Work window, AKST</th><th>Coldest wind chill, median (10–90%)</th><th>Risk (median)</th><th>Gusts, median</th><th>Chance workable</th></tr></thead><tbody>
+        ${v.days.map((x) => `<tr${(v.best || []).includes(x.date) ? ` class="best"` : ""}><td class="nw">${esc(dayName(x.date))}</td><td class="nw">${esc(x.window_akst.join("–"))}${x.polar_night ? ` <span class="muted">(polar night: brightest 4 h)</span>` : ` <span class="muted">(${x.light_hours} h)</span>`}</td>
+          <td class="nw">${fmt(x.wind_chill.p50, 0, " °C")} <span class="muted">(${fmt(x.wind_chill.p10, 0)} to ${fmt(x.wind_chill.p90, 0)})</span></td><td>${esc(zone[x.band] || x.band)}</td><td class="nw">${fmt(x.gust_kmh_p50, 0, " km/h")}</td><td><b>${chance(x.p_workable)}</b></td></tr>`).join("")}
+      </tbody></table></div></details>
+      <div class="note">A day counts as workable when, in that member's forecast, the coldest wind chill in the work window stays above −28 °C (exposed skin can freeze in 10–30 minutes below it) and gusts stay under 50 km/h (frostbite comes faster and mast work is unsafe).
+      Work window: daylight and civil twilight between 08:00 and 18:00 AKST; in the polar night, the four brightest hours. Air temperature from the 51-member ECMWF ensemble shifted by ${fmt(v.bias_c, 1)} °C to the station. Plan with the field forecast below and the crew's own cold-weather rules.</div>`;
+  }
 
   // ---- access
   const a = d.access;

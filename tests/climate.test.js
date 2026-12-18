@@ -47,6 +47,12 @@ test("indices of a sinusoidal climate match the analytic values", () => {
   assert.equal(c.freezing.n, 30);
   assert.deepEqual(c.freezing.designSeasons.sort(), ["1996/97", "1997/98", "1998/99"]);
   assert.ok(c.freezing.design > c.freezing.mean);
+  // UFC 3-130-01 (2024) modern design freezing index: mean + 1.5 × the sample SD of the same winters
+  const fis = c.winters.filter((w) => w.complete).slice(-30).map((w) => w.freezingIndex);
+  const m = fis.reduce((a, b) => a + b, 0) / fis.length;
+  const sd = Math.sqrt(fis.reduce((a, b) => a + (b - m) ** 2, 0) / (fis.length - 1));
+  assert.ok(Math.abs(c.freezing.designModern - (m + 1.5 * sd)) < 1e-9);
+  assert.ok(c.freezing.designModern > c.freezing.mean);
   assert.deepEqual(c.thawing.designSeasons.sort(), ["2023", "2024", "2025"]);
   assert.ok(Math.abs(c.trend.perDecade - 2) < 0.02, `${c.trend.perDecade}`);
   assert.equal(c.trend.to, 2025);

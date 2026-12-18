@@ -1,8 +1,8 @@
 // The station's vital signs as one block of HTML, shared by the data column on the globe and the
 // top of the site report. Order follows what a field user needs first: is it alive and powered,
 // what is the air doing, what state is the ground in, then what comes next.
-import { glanceTiles, LEVEL, silentAge } from "./decision-text.js";
-import { sparkline, reception, receptionStrip, stripeData, thermalStripes, stripeSummary, dampingText, f1, f2 } from "./vitals.js";
+import { glanceTiles, LEVEL, silentAge, batteryOutlookTile, visitText, dayMonth } from "./decision-text.js";
+import { sparkline, reception, receptionStrip, stripeData, thermalStripes, stripeSummary, dampingText, f1, f2, visitStrip, visitLegend, chanceCurve } from "./vitals.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ago = (min) => (min == null ? "–" : min < 90 ? `${Math.round(min)} min ago` : min < 48 * 60 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} days ago`);
@@ -106,8 +106,25 @@ export function vitals({ st, d = null, l = null, rows = null, battery = null, mo
 
   // the DNR tundra-travel criteria are set for the North Slope: elsewhere the report keeps them as a reference
   const next = [g.outlook, d?.access?.applies === false ? null : g.access].filter(Boolean);
+  // ---- when the battery runs flat (worker/battery.js), with the rising chance by date
+  const bt = batteryOutlookTile(d?.battery_outlook);
+  if (bt) {
+    const s = d.battery_outlook.silent;
+    bt.spark = chanceCurve(s.p_by.slice(0, 9), {
+      from: d.battery_outlook.last_day, w: sw, h: 30, colour: "var(--spark-power)",
+      label: `Chance the station has gone silent, by date: ${s.p_by.slice(0, 9).map((x) => `${dayMonth(x.date)} ${Math.round(x.p * 100)}%`).join(", ")}. Dashed line at 1 in 2.`,
+    });
+    next.unshift(bt);
+  }
+  // ---- field days: the work-window wind chill from the ECMWF members (worker/fieldwx.js)
+  const vt = visitText(d?.visits);
+  const visits = d?.visits?.days?.length
+    ? `<figure class="vw-box">${visitStrip(d.visits, { width: narrow ? 392 : 600, plotH: narrow ? 70 : 92 })}<figcaption>${esc(vt.text)}</figcaption>${visitLegend()}</figure>`
+    : "";
   const sd = rows?.length ? stripeData(st, rows, 168) : null;
   return {
+    visits,
+    visitSummary: vt.text,
     now: `<ul class="glance vit">${tiles.map(tile).join("")}</ul>`,
     next: next.length ? `<ul class="glance vit-next">${next.map(tile).join("")}</ul>` : "",
     stripes: sd ? thermalStripes(sd, { width: narrow ? 392 : 600, rowH: narrow ? 18 : 22 }) : "",

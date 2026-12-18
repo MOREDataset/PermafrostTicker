@@ -10,7 +10,10 @@
 //   <ID>_era5.json         ERA5 daily air temperature, precipitation and snowfall since 1991 (site report)
 //   <ID>_era5soil.json     ERA5-Land soil temperature and snow depth, last 3 years (site report)
 //   decisions.json         decision tools for every station: learned ground-temperature forecast from the
-//                          ECMWF ensemble, winter-access indicator, battery outlook, sensor checks, priority
+//                          ECMWF ensemble, winter-access indicator, battery outlook, sensor checks, priority;
+//                          battery_outlook (when the battery runs flat, worker/battery.js), visits (field-visit
+//                          wind-chill windows, worker/fieldwx.js), freeze (experimental freeze-back model,
+//                          worker/freeze.js, kept 6 hours in .era5-cache/)
 //   learning.json          active learning: how past outlooks verified, the fault model, questions for experts
 //   forecast_archive.json  every outlook issued (rolling 120 days), also kept in .era5-cache/
 // The ERA5 downloads are kept between runs in .era5-cache/ (restored by actions/cache): the history
@@ -24,6 +27,9 @@ import { historyUrl, soilUrl, packClimate, mergeClimate, fetchRecent } from "../
 import * as D from "../worker/decide.js";
 import * as L from "../worker/learn.js";
 import { ensHourlyUrl, packHourlyEnsemble } from "../worker/ensemble.js";
+import { batteryFilter } from "../worker/battery.js";
+import { visitWindows } from "../worker/fieldwx.js";
+import { freezeOutlook, nFactor } from "../worker/freeze.js";
 
 const out = new URL("../dist/data/live/", import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -251,6 +257,76 @@ if (process.env.GITHUB_TOKEN) {
 }
 console.log(`Expert answers: ${labelNote}`);
 
+// ---------------------------------------------------------------- predictions
+// Each runs on its own: one that fails leaves the others and the decisions in place.
+const FREEZE_MODEL = "freeze-1";
+const akstToday = () => new Date(Date.now() - 9 * HOUR).toISOString().slice(0, 10);
+function predictions({ st, record, f, behaviour }) {
+  const res = {};
+  const series = D.dailySeries(record);
+  const ens = D.ensembleMembers(readJson(f.ens));
+  const bc = ens && series ? D.biasCorrect(ens, series) : null;
+  const era5 = readJson(new URL(`${st.id}_era5.json`, out));
+  const e5 = era5?.time ? new Map(era5.time.map((d, i) => [d, era5.t[i]])) : new Map();
+  const ensh = readJson(f.ensh);
+  try {
+    // air ahead: the bias-corrected ECMWF members for 15 days, then the same dates in ten past winters
+    const at = bc ? new Map(bc.ens.dates.map((d, i) => [d, i])) : new Map();
+    const airAhead = (day, m) => {
+      if (at.has(day)) return bc.ens.members[m % bc.ens.members.length][at.get(day)];
+      return e5.get(`${Number(day.slice(0, 4)) - 1 - (m % 10)}${day.slice(4)}`) ?? null;
+    };
+    const b = batteryFilter({ record, lat: st.lat, airAhead });
+    // a station silent for over 6 hours (the late/silent rule) has no outlook ahead of it: say since when
+    const lastMs = record.battery?.t?.at(-1);
+    if (b && !b.external_power && lastMs && Date.now() - lastMs > 6 * HOUR) b.silent_now = { since: new Date(lastMs).toISOString() };
+    if (b) {
+      res.battery_outlook = b;
+      const s = b.silent;
+      console.log(`${st.id} battery outlook: ${b.silent_now ? `silent since ${b.silent_now.since}; ` : ""}${b.external_power ? "outside power" : b.too_short ? `too short since ${b.since}` : `low ${b.last_low_v} V, median ${b.last_median_v} V, trend ${b.trend_v_per_week.p50} V/week; silent ${s.median_date ?? "not within 90 days"} (10–90%: ${s.p10_date ?? "–"} to ${s.p90_date ?? "later"}), chance within 90 days ${s.p_within}`}`);
+    }
+  } catch (e) {
+    console.warn(`${st.id}: battery outlook failed: ${e.stack || e.message}`);
+  }
+  try {
+    const v = ensh && visitWindows({ ensh, lat: st.lat, lon: st.lon, bias: bc?.bias_c ?? 0, today: akstToday() });
+    if (v) {
+      res.visits = v;
+      console.log(`${st.id} visit windows: ${v.days.length} days, best ${v.best.join(", ") || "none"}; ` + v.days.slice(0, 5).map((d) => `${d.date.slice(5)} ${Math.round(100 * d.p_workable)}% (wind chill ${d.wind_chill.p50})`).join(", "));
+    }
+  } catch (e) {
+    console.warn(`${st.id}: visit windows failed: ${e.stack || e.message}`);
+  }
+  try {
+    const nf = nFactor(record, behaviour);
+    if (nf) {
+      res.n_factor = nf;
+      console.log(`${st.id} freezing n-factor this winter: ${nf.freezing} (surface ${nf.surface_fi_cd} / air ${nf.air_fi_cd} °C·d since ${nf.from}, ${nf.sensor.key})`);
+    }
+  } catch (e) {
+    console.warn(`${st.id}: n-factor failed: ${e.stack || e.message}`);
+  }
+  try {
+    const cacheFile = new URL(`${tag(st)}_freeze.json`, CACHE);
+    let fz = fresh(cacheFile, 6 * HOUR) ? readJson(cacheFile) : null;
+    const cached = fz?.model === FREEZE_MODEL;
+    if (!cached) {
+      fz = freezeOutlook({ st, record, behaviour, era5, soilJ: readJson(f.soil), ens, ensBias: bc?.bias_c ?? 0, ensh });
+      if (fz) {
+        fz = { model: FREEZE_MODEL, computed: new Date().toISOString(), ...fz };
+        writeFileSync(cacheFile, JSON.stringify(fz));
+      }
+    }
+    if (fz) {
+      res.freeze = fz;
+      console.log(`${st.id} freeze-back (experimental${cached ? `, kept from ${fz.computed}` : `, ${fz.run_ms} ms`}): ` + (fz.skipped || fz.depths.map((d) => `${d.depth_cm} cm ${d.frozen.already ? "frozen" : `${d.frozen.median_date ?? "not by " + fz.horizon_days + " d"}`}`).join(", ")));
+    }
+  } catch (e) {
+    console.warn(`${st.id}: freeze-back model failed: ${e.stack || e.message}`);
+  }
+  return res;
+}
+
 // ---------------------------------------------------------------- decisions, with what was learned
 const decisions = { written, method: D.METHOD, stations: {} };
 const eventsBy = {};
@@ -275,6 +351,7 @@ for (const st of stations) {
     console.log(`${st.id} learning: ${eventsBy[st.id].length} events, ${masks.length} answered faults masked, ${ver.all.n_scored} outlook days scored` + `${ver.depths.some((d) => d.calibration.applied) ? `, ranges recalibrated (${ver.depths.map((d) => `${d.depth_cm} cm ×${d.calibration.scale}`).join(", ")})` : ""}`);
     const behaviour = L.sensorBehaviour(L.airCoupling(record));
     console.log(`${st.id} sensors vs air: ` + behaviour.map((b) => `${b.depth_cm} cm coupling ${b.coupling} swing ${b.swing} noise ${b.noise_c} °C${b.notes.length ? ` [${b.surface_like ? "surface-like" : ""}${b.notes.some((n) => n.includes("swapped")) ? " swapped?" : ""}]` : ""}`).join("; "));
+    Object.assign(out, predictions({ st, record, f, behaviour }));
   } catch (e) {
     console.warn(`${st.id}: decision tools failed: ${e.stack || e.message}`);
   }

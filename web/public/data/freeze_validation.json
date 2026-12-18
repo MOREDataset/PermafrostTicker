@@ -1,0 +1,217 @@
+{
+ "checked": "2026-12-18",
+ "model": "worker/freeze.js (heat flow with freezing, ES-MDA + EnKF learning, 48 columns)",
+ "method": "For each sensor, the first day it fell to −0.5 °C or below after at least 7 days within ±0.5 °C. Learning stopped 7 and 14 days before that day; the learned columns then ran on with the air temperature and ERA5-Land snow that happened (so weather forecast error is not counted). Error = predicted median date − observed date.",
+ "baseline": "ends now: the end of the zero curtain is called for the day learning stopped, so its error equals the lead.",
+ "verdict": "No timing skill yet: the model is no better than the ends-now baseline. Shown as experimental research output only.",
+ "summary": [
+  {
+   "lead_days": 7,
+   "events": 8,
+   "median_abs_error_days": 7,
+   "inside_10_90": 1,
+   "ends_now_abs_error_days": 7
+  },
+  {
+   "lead_days": 14,
+   "events": 8,
+   "median_abs_error_days": 14,
+   "inside_10_90": 1,
+   "ends_now_abs_error_days": 14
+  }
+ ],
+ "events": [
+  {
+   "station": "DYTF20",
+   "depth_cm": 0,
+   "observed": "2026-11-13",
+   "lead_days": 7,
+   "error_days": -7,
+   "band_10_90_days": [
+    0,
+    0
+   ],
+   "inside": false
+  },
+  {
+   "station": "DYTF20",
+   "depth_cm": 0,
+   "observed": "2026-11-13",
+   "lead_days": 14,
+   "error_days": -14,
+   "band_10_90_days": [
+    0,
+    4
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBSF10",
+   "depth_cm": 0,
+   "observed": "2026-11-25",
+   "lead_days": 7,
+   "error_days": -3,
+   "band_10_90_days": [
+    0,
+    6
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBSF10",
+   "depth_cm": 0,
+   "observed": "2026-11-25",
+   "lead_days": 14,
+   "error_days": -14,
+   "band_10_90_days": [
+    0,
+    12
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBNF22",
+   "depth_cm": 15,
+   "observed": "2026-10-17",
+   "lead_days": 7,
+   "error_days": -4,
+   "band_10_90_days": [
+    3,
+    3
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBNF22",
+   "depth_cm": 15,
+   "observed": "2026-10-17",
+   "lead_days": 14,
+   "error_days": -14,
+   "band_10_90_days": [
+    0,
+    0
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBNF22",
+   "depth_cm": 50,
+   "observed": "2026-10-08",
+   "lead_days": 7,
+   "error_days": ">45",
+   "band_10_90_days": [
+    36,
+    ">45"
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBNF22",
+   "depth_cm": 50,
+   "observed": "2026-10-08",
+   "lead_days": 14,
+   "error_days": ">45",
+   "band_10_90_days": [
+    ">45",
+    ">45"
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 0,
+   "observed": "2026-11-04",
+   "lead_days": 7,
+   "error_days": 5,
+   "band_10_90_days": [
+    9,
+    ">45"
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 0,
+   "observed": "2026-11-04",
+   "lead_days": 14,
+   "error_days": 4,
+   "band_10_90_days": [
+    0,
+    ">45"
+   ],
+   "inside": true
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 15,
+   "observed": "2026-11-15",
+   "lead_days": 7,
+   "error_days": 22,
+   "band_10_90_days": [
+    2,
+    43
+   ],
+   "inside": true
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 15,
+   "observed": "2026-11-15",
+   "lead_days": 14,
+   "error_days": 26,
+   "band_10_90_days": [
+    28,
+    ">45"
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 30,
+   "observed": "2026-11-26",
+   "lead_days": 7,
+   "error_days": 14,
+   "band_10_90_days": [
+    14,
+    28
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 30,
+   "observed": "2026-11-26",
+   "lead_days": 14,
+   "error_days": 24,
+   "band_10_90_days": [
+    30,
+    ">45"
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 50,
+   "observed": "2026-11-30",
+   "lead_days": 7,
+   "error_days": 20,
+   "band_10_90_days": [
+    19,
+    35
+   ],
+   "inside": false
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 50,
+   "observed": "2026-11-30",
+   "lead_days": 14,
+   "error_days": 24,
+   "band_10_90_days": [
+    29,
+    ">45"
+   ],
+   "inside": false
+  }
+ ]
+}
