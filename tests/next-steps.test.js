@@ -28,7 +28,7 @@ test("next steps: power first, then sensors, then the questions, each linked to 
   const s = nextSteps(st, d, { batt_v: 11.21, age_min: 50, lag_min: 20 }, learnSt, { max: 5 });
   assert.deepEqual(s.map((x) => x.key), ["power", "sensors", "questions"]);
   assert.equal(s[0].level, "act");
-  assert.match(s[0].text, /11\.21 V, 0\.21 V above the 11\.0 V cutoff/);
+  assert.match(s[0].text, /voltage is 11\.21 V, 0\.21 V above the 11\.0 V cutoff/);
   assert.match(s[1].text, /0 and 15 cm soil sensor labels are swapped/);
   assert.match(s[2].text, /Answer 2 quick questions/);
   assert.equal(nextSteps(st, d, { batt_v: 11.21, age_min: 50 }, learnSt, { max: 2 }).length, 2);
@@ -76,8 +76,19 @@ test("the data-link tile reads the copy time: a late copy is not a silent statio
   const link = (l) => [...vitals({ st, l: { air_c: -20, batt_v: 12.6, soil_c: {}, ...l } }).now.matchAll(/<li class="tile lv-(\w+)[^"]*">\s*<span class="t-label">([^<]+)<\/span>\s*<span class="t-value">(?:<span[^>]*>[^<]*<\/span>)?([^<]+)<\/span>[\s\S]*?<span class="t-sub">([^<]*)<\/span>/g)].find((m) => m[2] === "Data link");
   const late = link({ age_min: 420, lag_min: 25 });
   assert.equal(late[1], "ok");
-  assert.match(late[4], /site data copied 6\.6 h ago/);
+  assert.match(late[4], /site data copied 6\.6\sh ago/); // number and unit kept together (no-break space)
   const silent = link({ age_min: 3000, lag_min: 2950 });
   assert.equal(silent[1], "act");
-  assert.match(silent[3], /Silent 2\.1 days/);
+  assert.match(silent[3], /Silent 2\.1\sdays/);
+});
+
+test("power goes by the daily low, like the visit priority, and shows the reading now", () => {
+  // DYTF20 on 17 Dec: 11.51 V in the afternoon, 11.21 V overnight
+  const b = { ...steady, latest_v: 11.21, trend_now_v: 11.24 };
+  const t = glanceTiles(st, { battery: b }, { batt_v: 11.51, age_min: 40, lag_min: 20 })[0];
+  assert.equal(t.value, "11.51 V");
+  assert.equal(t.level, "act");
+  assert.match(t.sub, /daily low 11\.21 V, 0\.21 V above the 11\.0 V cutoff/);
+  const s = nextSteps(st, { battery: b }, { batt_v: 11.51, age_min: 40, lag_min: 20 }, null);
+  assert.match(s[0].text, /daily low is 11\.21 V/);
 });

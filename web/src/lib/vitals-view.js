@@ -2,7 +2,7 @@
 // top of the site report. Order follows what a field user needs first: is it alive and powered,
 // what is the air doing, what state is the ground in, then what comes next.
 import { glanceTiles, LEVEL, silentAge } from "./decision-text.js";
-import { sparkline, reception, receptionStrip, stripeData, thermalStripes, stripeSummary, dampingText, f1 } from "./vitals.js";
+import { sparkline, reception, receptionStrip, stripeData, thermalStripes, stripeSummary, dampingText, f1, f2 } from "./vitals.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ago = (min) => (min == null ? "–" : min < 90 ? `${Math.round(min)} min ago` : min < 48 * 60 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} days ago`);
@@ -10,7 +10,24 @@ const ago = (min) => (min == null ? "–" : min < 90 ? `${Math.round(min)} min a
 /** Level of the data link from the age of the last record when the files were copied (files arrive about hourly). */
 export const linkLevel = (ageMin) => (ageMin == null ? "info" : ageMin > 6 * 60 ? "act" : ageMin > 3 * 60 ? "watch" : "ok");
 
+/** Keep a number with its unit on one line ("−5 °C", "11.21 V"). */
+const nb = (x) => String(x ?? "").replace(/(\d) (°C|V\b|mV\b|cm\b|%|days\b|h\b)/g, "$1\u00a0$2");
+
+/** Lowest battery voltage of each day (AKST), the measure the visit priority goes by. */
+function dailyLows(t, volts, days = 14) {
+  const by = new Map();
+  t.forEach((ms, i) => {
+    const v = volts[i];
+    if (v == null || !Number.isFinite(v)) return;
+    const day = new Date(ms - 9 * 3600e3).toISOString().slice(0, 10);
+    if (!by.has(day) || v < by.get(day)) by.set(day, v);
+  });
+  const keys = [...by.keys()].sort().slice(-days);
+  return { x: keys.map((k) => Date.parse(`${k}T12:00:00-09:00`)), y: keys.map((k) => by.get(k)) };
+}
+
 function tile(t) {
+  t = { ...t, value: nb(t.value), sub: nb(t.sub) };
   const flagged = t.level === "act" || t.level === "watch";
   return `<li class="tile lv-${esc(t.level)}${t.spark ? " has-spark" : ""}">
     <span class="t-label">${esc(t.label)}</span>
@@ -36,17 +53,17 @@ export function vitals({ st, d = null, l = null, rows = null, battery = null, mo
   const sw = narrow ? 150 : 210;
   const tiles = [];
 
-  // ---- power, with the last 14 days of battery voltage
+  // ---- power, with the lowest voltage of each of the last 14 days (the visit priority's measure)
   if (g.power) {
     let spark = "";
     if (battery?.t?.length) {
-      const since = battery.t.at(-1) - 14 * 86400e3;
-      const i0 = battery.t.findIndex((t) => t >= since);
-      spark = sparkline(battery.t.slice(i0), battery.volts.slice(i0), {
-        w: sw, h: 30, colour: "var(--spark-power)", minSpan: 0.6,
-        refs: [{ y: 12.2, colour: "#f0a53a" }, { y: 11, colour: "#e5534b" }],
-        label: `Battery voltage, last 14 days, from ${f1(Math.min(...battery.volts.slice(i0).filter((v) => v != null)))} to ${f1(Math.max(...battery.volts.slice(i0).filter((v) => v != null)))} V. Dashed lines at 12.2 V (low) and 11 V (a station went silent).`,
-      });
+      const lows = dailyLows(battery.t, battery.volts, 14);
+      if (lows.y.length >= 2)
+        spark = sparkline(lows.x, lows.y, {
+          w: sw, h: 30, colour: "var(--spark-power)", minSpan: 0.6,
+          refs: [{ y: 12.2, colour: "#f0a53a" }, { y: 11, colour: "#e5534b" }],
+          label: `Lowest battery voltage of each day, last ${lows.y.length} days, from ${f2(Math.min(...lows.y))} to ${f2(Math.max(...lows.y))} V. Dashed lines at 12.2 V (low) and 11 V (a station went silent).`,
+        });
     }
     tiles.push({ ...g.power, label: "Power · 14 d", spark });
   }
@@ -87,7 +104,8 @@ export function vitals({ st, d = null, l = null, rows = null, battery = null, mo
 
   if (g.ground) tiles.push(g.ground);
 
-  const next = [g.outlook, g.access].filter(Boolean);
+  // the DNR tundra-travel criteria are set for the North Slope: elsewhere the report keeps them as a reference
+  const next = [g.outlook, d?.access?.applies === false ? null : g.access].filter(Boolean);
   const sd = rows?.length ? stripeData(st, rows, 168) : null;
   return {
     now: `<ul class="glance vit">${tiles.map(tile).join("")}</ul>`,
