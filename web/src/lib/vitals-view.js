@@ -10,6 +10,9 @@ const ago = (min) => (min == null ? "–" : min < 90 ? `${Math.round(min)} min a
 /** Level of the data link from the age of the last record when the files were copied (files arrive about hourly). */
 export const linkLevel = (ageMin) => (ageMin == null ? "info" : ageMin > 6 * 60 ? "act" : ageMin > 3 * 60 ? "watch" : "ok");
 
+/** A phone-width page: the SVG figures keep their text readable by drawing narrower, not by scaling down. */
+const phone = () => typeof window !== "undefined" && window.innerWidth <= 640;
+
 /** Keep a number with its unit on one line ("−5 °C", "11.21 V"). */
 const nb = (x) => String(x ?? "").replace(/(\d) (°C|V\b|mV\b|cm\b|%|days\b|h\b)/g, "$1\u00a0$2");
 
@@ -119,7 +122,7 @@ export function vitals({ st, d = null, l = null, rows = null, battery = null, mo
   // ---- field days: the work-window wind chill from the ECMWF members (worker/fieldwx.js)
   const vt = visitText(d?.visits);
   const visits = d?.visits?.days?.length
-    ? `<figure class="vw-box">${visitStrip(d.visits, { width: narrow ? 392 : 600, plotH: narrow ? 70 : 92 })}<figcaption>${esc(vt.text)}</figcaption>${visitLegend()}</figure>`
+    ? `<figure class="vw-box">${visitStrip(d.visits, { width: narrow || phone() ? 392 : 600, plotH: narrow || phone() ? 70 : 92 })}<figcaption>${esc(vt.text)}</figcaption>${visitLegend()}</figure>`
     : "";
   const sd = rows?.length ? stripeData(st, rows, 168) : null;
   return {

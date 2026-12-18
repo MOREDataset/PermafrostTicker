@@ -130,7 +130,7 @@ export async function decisionSection(root, ctx) {
     const vt = visitText(v);
     const zone = Object.fromEntries(RISK_ZONES.map((z) => [z.key, z.label]));
     visitBox.innerHTML = `<p>${esc(vt.text)}</p>
-      <figure class="vw-box">${visitStrip(v, { width: 760, plotH: 110 })}${visitLegend()}</figure>
+      <figure class="vw-box">${visitStrip(v, window.innerWidth <= 640 ? { width: 392, plotH: 80 } : { width: 760, plotH: 110 })}${visitLegend()}</figure>
       <details class="methods"><summary>Day by day</summary><div class="scroll" tabindex="0"><table class="data"><thead><tr><th>Day</th><th>Work window, AKST</th><th>Coldest wind chill, median (10–90%)</th><th>Risk (median)</th><th>Gusts, median</th><th>Chance workable</th></tr></thead><tbody>
         ${v.days.map((x) => `<tr${(v.best || []).includes(x.date) ? ` class="best"` : ""}><td class="nw">${esc(dayName(x.date))}</td><td class="nw">${esc(x.window_akst.join("–"))}${x.polar_night ? ` <span class="muted">(polar night: brightest 4 h)</span>` : ` <span class="muted">(${x.light_hours} h)</span>`}</td>
           <td class="nw">${fmt(x.wind_chill.p50, 0, " °C")} <span class="muted">(${fmt(x.wind_chill.p10, 0)} to ${fmt(x.wind_chill.p90, 0)})</span></td><td>${esc(zone[x.band] || x.band)}</td><td class="nw">${fmt(x.gust_kmh_p50, 0, " km/h")}</td><td><b>${chance(x.p_workable)}</b></td></tr>`).join("")}
