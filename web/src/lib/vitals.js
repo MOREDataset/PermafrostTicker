@@ -216,3 +216,96 @@ export function dampingText(d) {
 }
 
 export { f2 };
+
+// ---------------------------------------------------------------- visit weather and battery outlook
+/** Cold-injury risk zones for wind chill (TB MED 508, as tabled by Environment and Climate Change Canada). */
+export const RISK_ZONES = [
+  { key: "low", label: "Low risk", top: 50, bottom: -28 },
+  { key: "high", label: "High: frostbite in 10–30 min", top: -28, bottom: -40 },
+  { key: "very_high", label: "Very high: 5–10 min", top: -40, bottom: -48 },
+  { key: "severe", label: "Severe: 2–5 min", top: -48, bottom: -55 },
+  { key: "extreme", label: "Extreme: under 2 min", top: -55, bottom: -99 },
+];
+const WD = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const pctText = (p) => (p == null ? "–" : p < 0.05 ? "<5" : p > 0.95 ? ">95" : String(Math.round(p * 20) * 5));
+
+/**
+ * Field days ahead as one SVG: for each day, the chance that the work window is workable (top row), and
+ * the coldest wind chill in the window across the 51 members (bar: 10–90%, dot: median) over the
+ * cold-injury risk zones. Best days carry a filled chance cell.
+ * @param {{days:object[], best:string[]}} v  worker/fieldwx.js visitWindows()
+ * @param {{width?:number, plotH?:number, days?:number}} o
+ */
+export function visitStrip(v, o = {}) {
+  const days = (v?.days || []).slice(0, o.days ?? 15);
+  if (!days.length) return "";
+  const W = o.width ?? 392;
+  const labW = 30;
+  const n = days.length;
+  const cw = (W - labW - 2) / n;
+  const goH = 18;
+  const top = goH + 5;
+  const plotH = o.plotH ?? 76;
+  const bottom = top + plotH;
+  const H = bottom + 24;
+  const wc = days.map((d) => d.wind_chill);
+  const hi = Math.min(10, Math.max(-12, ...wc.map((w) => w.p90 ?? -12)) + 3);
+  const lo = Math.min(-50, ...wc.map((w) => w.p10 ?? -50)) - 2;
+  const Y = (t) => top + ((hi - Math.max(lo, Math.min(hi, t))) / (hi - lo)) * plotH;
+  const best = new Set(v.best || []);
+  let g = "";
+  for (const z of RISK_ZONES) {
+    const y0 = Y(Math.min(hi, z.top));
+    const y1 = Y(Math.max(lo, z.bottom));
+    if (y1 - y0 >= 0.5) g += `<rect x="${labW}" y="${y0.toFixed(1)}" width="${(W - labW - 2).toFixed(1)}" height="${(y1 - y0).toFixed(1)}" class="vw-z vw-${z.key}"/>`;
+  }
+  for (const t of [-28, -40, -48, -55]) if (t < hi && t > lo) g += `<text x="${labW - 4}" y="${(Y(t) + 3.5).toFixed(1)}" text-anchor="end" class="vw-tick">${minus(String(t))}</text>`;
+  days.forEach((d, i) => {
+    const x = labW + i * cw;
+    const cx = x + cw / 2;
+    const isBest = best.has(d.date);
+    const tip = `${d.date}: ${pctText(d.p_workable)}% chance the work window (${d.window_akst.join("–")} AKST${d.polar_night ? ", polar night" : ""}) is workable; coldest wind chill ${f1(d.wind_chill.p50)} °C (10–90%: ${f1(d.wind_chill.p10)} to ${f1(d.wind_chill.p90)}); gusts about ${d.gust_kmh_p50} km/h`;
+    g += `<g><title>${esc(tip)}</title>`;
+    g += `<rect x="${(x + 1).toFixed(1)}" y="1" width="${(cw - 2).toFixed(1)}" height="${goH - 2}" rx="3" class="vw-go${isBest ? " vw-best" : ""}"/>`;
+    g += `<text x="${cx.toFixed(1)}" y="${goH - 5}" text-anchor="middle" class="vw-p${isBest ? " vw-pb" : ""}">${pctText(d.p_workable)}</text>`;
+    const w = Math.max(3, Math.min(8, cw * 0.36));
+    const y90 = Y(d.wind_chill.p90);
+    const y10 = Y(d.wind_chill.p10);
+    g += `<rect x="${(cx - w / 2).toFixed(1)}" y="${y90.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1.5, y10 - y90).toFixed(1)}" rx="${(w / 2).toFixed(1)}" class="vw-bar"/>`;
+    g += `<circle cx="${cx.toFixed(1)}" cy="${Y(d.wind_chill.p50).toFixed(1)}" r="${Math.min(3.6, w / 2 + 1).toFixed(1)}" class="vw-dot"/>`;
+    if (d.p_windy >= 0.3) g += `<text x="${cx.toFixed(1)}" y="${(y90 - 3).toFixed(1)}" text-anchor="middle" class="vw-wind">≋</text>`;
+    const dt = new Date(`${d.date}T12:00:00Z`);
+    g += `<text x="${cx.toFixed(1)}" y="${bottom + 10}" text-anchor="middle" class="vw-wd${dt.getUTCDay() === 0 || dt.getUTCDay() === 6 ? " vw-we" : ""}">${WD[dt.getUTCDay()]}</text>`;
+    g += `<text x="${cx.toFixed(1)}" y="${bottom + 21}" text-anchor="middle" class="vw-dd">${dt.getUTCDate()}</text></g>`;
+  });
+  g += `<text x="${labW - 4}" y="${goH - 5}" text-anchor="end" class="vw-tick">%</text>`;
+  const label = `Field days, next ${n}: chance of a workable day, ${days.map((d) => `${d.date.slice(5)} ${pctText(d.p_workable)}%`).join(", ")}. Best: ${(v.best || []).join(", ") || "none"}.`;
+  return `<svg class="vwin" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}">${g}</svg>`;
+}
+
+/** Legend for the visit strip (the zones and the marks). */
+export function visitLegend() {
+  return `<div class="vw-legend" aria-hidden="true"><span><i class="vw-k vw-best"></i>% chance the day is workable (best days filled)</span><span><i class="vw-k vw-barkey"></i>coldest wind chill in the work window, 10–90% and median</span><span>≋ gusts ≥ 50 km/h likely</span>
+    <span class="vw-zones">${RISK_ZONES.map((z) => `<i class="vw-k vw-z vw-${z.key}" title="${esc(z.label)}"></i>${esc(z.label.split(":")[0])}`).join(" ")}</span></div>`;
+}
+
+/**
+ * The chance that a station has gone silent, by date: a rising curve (worker/battery.js p_by).
+ * @param {{date:string,p:number}[]} pBy
+ */
+export function chanceCurve(pBy, o = {}) {
+  if (!pBy?.length) return "";
+  const W = o.w ?? 150;
+  const H = o.h ?? 30;
+  const pts = [{ date: o.from, p: 0 }, ...pBy].filter((x) => x.date);
+  const t0 = Date.parse(pts[0].date);
+  const t1 = Date.parse(pts.at(-1).date);
+  const X = (d) => 2 + ((Date.parse(d) - t0) / (t1 - t0 || 1)) * (W - 6);
+  const Y = (p) => 3 + (1 - p) * (H - 6);
+  const d = pts.map((x, i) => `${i ? "L" : "M"}${X(x.date).toFixed(1)},${Y(x.p).toFixed(1)}`).join("");
+  const half = pts.find((x) => x.p >= 0.5);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.label || "")}" preserveAspectRatio="none">
+    <line x1="0" x2="${W}" y1="${Y(0.5).toFixed(1)}" y2="${Y(0.5).toFixed(1)}" stroke="#8593b0" stroke-width="1" stroke-dasharray="3 2"/>
+    <path d="${d}" fill="none" stroke="${o.colour || "currentColor"}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    ${half ? `<circle cx="${X(half.date).toFixed(1)}" cy="${Y(half.p).toFixed(1)}" r="2.6" fill="${o.colour || "currentColor"}"/>` : ""}</svg>`;
+}

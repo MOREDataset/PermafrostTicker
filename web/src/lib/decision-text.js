@@ -49,8 +49,12 @@ export const silentAge = (l) => {
   return lag != null && lag > SILENT_MIN ? (l.age_min ?? lag) : null;
 };
 
-/** Battery outlook as one or two sentences. `ageMin`: minutes since the station's last record. */
-export function batteryText(b, latestV = null, ageMin = null, stationId = null) {
+/**
+ * Battery outlook as one or two sentences. `ageMin`: minutes since the station's last record. `bo`: the
+ * run-flat model (worker/battery.js); where it has a trend, its trend replaces the 14-day one, so the two
+ * never disagree on the page.
+ */
+export function batteryText(b, latestV = null, ageMin = null, stationId = null, bo = null) {
   if (!b) return "No battery outlook.";
   const v = latestV ?? b.latest_v;
   // a silent station: the trend no longer says anything, the last reading does
@@ -60,9 +64,11 @@ export function batteryText(b, latestV = null, ageMin = null, stationId = null) 
   }
   const low = b.latest_v;
   const now = v != null ? `${v.toFixed(2)} V now${low != null && Math.abs(low - v) >= 0.05 ? ` (daily low ${low.toFixed(2)} V)` : ""}` : "No recent voltage";
-  if (b.status === "unknown") return `${now}. Not enough history for a trend yet.`;
+  const kt = bo && !bo.silent_now && !bo.too_short && !bo.external_power ? bo.trend_v_per_week?.p50 : null;
+  if (b.status === "unknown" && kt == null) return `${now}. Not enough history for a trend yet.`;
   let s = now;
-  if (b.status !== "declining") s += `, ${b.status} over the last two weeks`;
+  if (kt != null) s += `; the day's median voltage ${kt <= -0.02 ? `falls about ${Math.abs(kt).toFixed(2)} V a week` : kt >= 0.02 ? `rises about ${kt.toFixed(2)} V a week` : "holds steady"}${bo.silent?.median_date ? `, so the station likely stops around ${dayMonth(bo.silent.median_date)}` : ""}`;
+  else if (b.status !== "declining") s += `, ${b.status} over the last two weeks`;
   else {
     s += `, falling about ${Math.round(Math.abs(b.slope_v_per_day) * 1000)} mV a day`;
     const c = b.to_cutoff;
@@ -243,4 +249,99 @@ export function glanceTiles(st, d, l = null) {
     else tiles.push({ key: "access", label: "Tundra access", value, sub, level: accessLevel(a) });
   }
   return tiles;
+}
+
+// ---------------------------------------------------------------- battery outlook and visit weather
+const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** "2026-12-25" as "Fri 25 Dec". */
+export const dayName = (ymd) => (ymd ? `${WEEKDAY[new Date(`${ymd}T12:00:00Z`).getUTCDay()]} ${dayMonth(ymd)}` : "–");
+
+/** The chance that the station is silent within about `days` days of the outlook's last day. */
+export function silentBy(bo, days) {
+  const p = bo?.silent?.p_by;
+  if (!p?.length) return null;
+  return p[Math.max(0, Math.min(p.length - 1, Math.round(days / 7) - 1))];
+}
+
+/**
+ * The battery outlook (worker/battery.js) as a tile, or null when it has nothing to add: outside power,
+ * too little record since a new battery, a station already silent, or under a 1 in 5 chance in 90 days.
+ */
+export function batteryOutlookTile(bo) {
+  if (!bo || bo.external_power || bo.too_short || bo.silent_now || !bo.silent) return null;
+  const s = bo.silent;
+  if (!s.median_date && (s.p_within ?? 0) < 0.2) return null;
+  const two = silentBy(bo, 14);
+  const four = silentBy(bo, 28);
+  const level = (two?.p ?? 0) >= 0.25 ? "act" : (four?.p ?? 0) >= 0.25 ? "watch" : "info";
+  const end = s.p_by.at(-1);
+  return {
+    key: "battery_outlook",
+    label: "Battery runs flat",
+    value: s.median_date ? `Around ${dayMonth(s.median_date)}` : `${chance(s.p_within)} by ${dayMonth(end.date)}`,
+    sub: s.median_date
+      ? `${s.p10_date ? `1 in 10 by ${dayMonth(s.p10_date)}` : ""}${s.p90_date ? ` · 9 in 10 by ${dayMonth(s.p90_date)}` : ""}`.replace(/^ · /, "")
+      : s.p10_date
+        ? `1 in 10 by ${dayMonth(s.p10_date)}`
+        : "",
+    level,
+  };
+}
+
+/** One sentence on the battery outlook for the site report. */
+export function batteryOutlookText(bo) {
+  if (!bo) return "";
+  if (bo.external_power) return "On an outside charger or mains power: the battery stays full, so there is no run-flat date.";
+  if (bo.too_short) return `A new battery or a charge on ${dayMonth(bo.since)}: the outlook starts once a week of readings follows it.`;
+  const s = bo.silent;
+  const trend = bo.trend_v_per_week?.p50;
+  const dips = bo.dips_v?.median;
+  const lead = `The resting voltage is ${bo.last_median_v?.toFixed(2)} V and ${trend != null ? `${trend < 0 ? "falls" : "rises"} about ${Math.abs(trend).toFixed(2)} V a week` : "steady"}; each day's load pulls it down about ${dips?.toFixed(2)} V more.`;
+  if (bo.silent_now) return `${lead} The station has been silent since ${dayMonth(bo.silent_now.since.slice(0, 10))}: an empty battery is the likely cause.`;
+  if (!s) return lead;
+  if (s.median_date)
+    return `${lead} The station is likely to stop around ${dayMonth(s.median_date)}, when a dip reaches ${bo.brownout_v ?? 10.9} V${s.p10_date ? `: 1 in 10 runs stop by ${dayMonth(s.p10_date)}` : ""}${s.p90_date ? ` and 9 in 10 by ${dayMonth(s.p90_date)}` : ""}.`;
+  return `${lead} ${chance(s.p_within)} of runs stop within 90 days${s.p10_date ? `, the first 1 in 10 by ${dayMonth(s.p10_date)}` : ""}.`;
+}
+
+const RISK_LABEL = { low: "low", high: "high", very_high: "very high", severe: "severe", extreme: "extreme" };
+/** Group dates into runs of consecutive days: "20–22 Dec", "25 Dec". */
+function dayRuns(dates) {
+  const runs = [];
+  for (const d of [...dates].sort()) {
+    const last = runs.at(-1);
+    if (last && Date.parse(d) - Date.parse(last.at(-1)) === 86400000) last.push(d);
+    else runs.push([d]);
+  }
+  return runs.map((r) => (r.length === 1 ? dayMonth(r[0]) : r[0].slice(5, 7) === r.at(-1).slice(5, 7) ? `${Number(r[0].slice(8, 10))}–${dayMonth(r.at(-1))}` : `${dayMonth(r[0])}–${dayMonth(r.at(-1))}`));
+}
+
+/**
+ * Field-visit weather (worker/fieldwx.js) in a sentence: the best days and the days to avoid.
+ * @returns {{text:string, best:object[], avoid:object[]}}
+ */
+export function visitText(v) {
+  if (!v?.days?.length) return { text: "", best: [], avoid: [] };
+  const best = (v.best || []).map((date) => v.days.find((d) => d.date === date)).filter(Boolean).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const avoid = v.days.filter((d) => d.p_workable < 0.1 && d.band !== "low" && d.band !== "high");
+  let text = best.length
+    ? `Best days for field work: ${best.map((d) => `${dayName(d.date)} (${chance(d.p_workable)})`).join(", ")}.`
+    : `No day in the next ${v.days.length} looks workable: wind chill in the work window stays below −28 °C or gusts reach 50 km/h.`;
+  if (avoid.length) {
+    const cold = Math.min(...avoid.map((d) => d.wind_chill.p50));
+    const worst = avoid.reduce((a, d) => (d.wind_chill.p50 < a.wind_chill.p50 ? d : a));
+    text += ` Avoid ${dayRuns(avoid.map((d) => d.date)).join(" and ")}: wind chill down to ${n0(cold)} °C, ${RISK_LABEL[worst.band]} frostbite risk.`;
+  }
+  return { text, best, avoid };
+}
+
+/**
+ * A date-time group in UTC, the DoD message form: DDHHMMZ MON YY ("181500Z DEC 26"). Beside local
+ * times (AKST) so a time reads the same to a field crew and to an operations centre.
+ */
+export function dtg(t) {
+  const d = new Date(typeof t === "number" ? t : Date.parse(t));
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}Z ${MON[d.getUTCMonth()].toUpperCase()} ${String(d.getUTCFullYear()).slice(2)}`;
 }

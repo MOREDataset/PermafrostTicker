@@ -67,6 +67,41 @@ svg.tstripes { display: block; font-family: inherit; }
 [data-theme="field"] .tstripes .ts-frozen { fill: #0b4f9c; } [data-theme="field"] .tstripes .ts-curtain { fill: #5e4a00; } [data-theme="field"] .tstripes .ts-thawed { fill: #9b001c; }
 [data-theme="field"] .rx i { border-color: #000; }
 
+/* ---- field days (lib/vitals.js visitStrip): chance of a workable day over the cold-injury risk zones */
+.vw-box { margin: 0; background: rgba(0, 0, 0, 0.22); border: 1px solid var(--line); border-radius: 9px; padding: 6px 6px 5px; }
+.vw-box figcaption { font-size: 12px; color: var(--ink); line-height: 1.4; margin: 4px 2px 2px; }
+svg.vwin { display: block; font-family: inherit; }
+.vwin .vw-z.vw-low { fill: rgba(255, 255, 255, 0.03); } .vwin .vw-z.vw-high { fill: rgba(240, 165, 58, 0.16); } .vwin .vw-z.vw-very_high { fill: rgba(255, 120, 60, 0.26); }
+.vwin .vw-z.vw-severe { fill: rgba(229, 83, 75, 0.36); } .vwin .vw-z.vw-extreme { fill: rgba(170, 30, 70, 0.5); }
+.vwin .vw-tick { font-size: 9.5px; fill: var(--ink-3); font-variant-numeric: tabular-nums; }
+.vwin .vw-go { fill: rgba(255, 255, 255, 0.05); stroke: var(--line); stroke-width: 1; }
+.vwin .vw-go.vw-best { fill: #3fbf6a; stroke: #3fbf6a; }
+.vwin .vw-p { font-size: 10px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.vwin .vw-p.vw-pb { fill: #04140a; font-weight: 700; }
+.vwin .vw-bar { fill: var(--ink); opacity: 0.5; }
+.vwin .vw-dot { fill: var(--ink); stroke: rgba(7, 16, 36, 0.8); stroke-width: 1; }
+.vwin .vw-wind { font-size: 10px; fill: #8cc4ff; font-weight: 700; }
+.vwin .vw-wd, .vwin .vw-dd { font-size: 9.5px; fill: var(--ink-3); }
+.vwin .vw-we { fill: var(--ink-2); font-weight: 600; }
+.vw-legend { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 10.5px; color: var(--ink-2); margin: 2px 2px 0; }
+.vw-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.vw-k { display: inline-block; width: 11px; height: 9px; border-radius: 2px; vertical-align: middle; }
+.vw-k.vw-best { background: #3fbf6a; } .vw-k.vw-barkey { width: 5px; height: 11px; border-radius: 3px; background: var(--ink); opacity: 0.6; }
+.vw-k.vw-z { border: 1px solid var(--line); }
+.vw-k.vw-z.vw-low { background: rgba(255, 255, 255, 0.03); } .vw-k.vw-z.vw-high { background: rgba(240, 165, 58, 0.35); } .vw-k.vw-z.vw-very_high { background: rgba(255, 120, 60, 0.5); }
+.vw-k.vw-z.vw-severe { background: rgba(229, 83, 75, 0.6); } .vw-k.vw-z.vw-extreme { background: rgba(170, 30, 70, 0.75); }
+[data-theme="field"] .vw-box { background: #fff; border: 2px solid #000; }
+[data-theme="field"] .vw-box figcaption, [data-theme="field"] .vw-legend { color: #000; }
+[data-theme="field"] .vwin .vw-z.vw-low { fill: #fff; } [data-theme="field"] .vwin .vw-z.vw-high { fill: #fde7c2; } [data-theme="field"] .vwin .vw-z.vw-very_high { fill: #fbc79a; }
+[data-theme="field"] .vwin .vw-z.vw-severe { fill: #f5a092; } [data-theme="field"] .vwin .vw-z.vw-extreme { fill: #e07a8c; }
+[data-theme="field"] .vwin .vw-tick, [data-theme="field"] .vwin .vw-p, [data-theme="field"] .vwin .vw-wd, [data-theme="field"] .vwin .vw-dd { fill: #000; }
+[data-theme="field"] .vwin .vw-go { fill: #fff; stroke: #000; } [data-theme="field"] .vwin .vw-go.vw-best { fill: #005c27; stroke: #005c27; }
+[data-theme="field"] .vwin .vw-p.vw-pb { fill: #fff; }
+[data-theme="field"] .vwin .vw-bar { fill: #000; opacity: 0.55; } [data-theme="field"] .vwin .vw-dot { fill: #000; stroke: #fff; }
+[data-theme="field"] .vwin .vw-wind { fill: #0b4f9c; }
+[data-theme="field"] .vw-k.vw-best { background: #005c27; } [data-theme="field"] .vw-k.vw-barkey { background: #000; }
+[data-theme="field"] .vw-k.vw-z.vw-high { background: #fde7c2; } [data-theme="field"] .vw-k.vw-z.vw-very_high { background: #fbc79a; } [data-theme="field"] .vw-k.vw-z.vw-severe { background: #f5a092; } [data-theme="field"] .vw-k.vw-z.vw-extreme { background: #e07a8c; }
+
 /* ---- next steps (lib/next-steps.js): what to do, most urgent first, each linked to its evidence */
 .next-steps { margin: 8px 0 2px; }
 .ns-h { margin: 0 0 4px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); font-weight: 700; }

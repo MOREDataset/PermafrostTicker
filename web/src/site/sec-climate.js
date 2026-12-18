@@ -3,7 +3,8 @@
 // reanalysis ground temperature and snow of the last three years.
 import { climateSummary } from "../lib/climate.js";
 import { timeChart, barChart, attachHover } from "../lib/svgchart.js";
-import { esc, fmt, fmtInt, signed, block, failed, getJSON, cacheGet, cacheSet, addSource, report, download, toCsv } from "./util.js";
+import { esc, fmt, fmtInt, signed, block, failed, getJSON, cacheGet, cacheSet, addSource, report, download, toCsv, dmy } from "./util.js";
+import { getDecisions } from "../lib/decisions.js";
 import { STATIC, asset } from "../data.js";
 import { brief, briefSkip } from "./brief.js";
 import { SOIL_VARS, soilUrl, packClimate, mergeClimate, fetchRecent, historyUrl } from "../lib/era5.js";
@@ -50,7 +51,7 @@ export async function climateSection(root, ctx) {
     "beforeend",
     `<p class="lead">Daily mean air temperature from the ERA5-Land reanalysis (about 9 km grid, adjusted to this point's elevation), with precipitation and snowfall from ERA5.
      Indices follow the US Army / DoD cold-regions definitions (UFC 3-130-01, TM 5-852-6): the freezing index is the drop of the cumulative degree-day curve over a winter (July–June),
-     the design freezing index the mean of the three coldest winters in the latest 30; thawing indices likewise for summers.</p>`,
+     the traditional design freezing index the mean of the three coldest winters in the latest 30, and the modern design freezing index (UFC 3-130-01, 3 Dec 2024, §2-5.3, required there for pavement and foundation design) the mean plus 1.5 standard deviations of those 30 winters; thawing indices likewise for summers (three warmest).</p>`,
   );
   const kpiBox = block(root, "Key numbers", ["model", "calc"], { wide: true });
   const maatBox = block(root, "Mean annual air temperature", ["model", "calc"], { wide: true });
@@ -96,7 +97,7 @@ export async function climateSection(root, ctx) {
   brief("design", {
     level: "info",
     text:
-      `Design freezing index ${fmtInt(fz.design)} °C·d (${fmtInt(F(fz.design))} °F·d) and design thawing index ${fmtInt(th.design)} °C·d (${fmtInt(F(th.design))} °F·d), ` +
+      `Design freezing index ${fz.designModern != null ? `${fmtInt(fz.designModern)} °C·d (${fmtInt(F(fz.designModern))} °F·d, UFC 3-130-01 (2024) modern: mean + 1.5 SD; traditional 3-coldest ${fmtInt(fz.design)} °C·d)` : `${fmtInt(fz.design)} °C·d (${fmtInt(F(fz.design))} °F·d)`} and design thawing index ${fmtInt(th.design)} °C·d (${fmtInt(F(th.design))} °F·d), ` +
       `from ERA5 over ${fz.span}; mean annual air temperature ${fmt(c.maatRecent, 1, " °C")}${tr ? `, changing ${signed(tr.perDecade, 2)} °C per decade since 1991 (±${tr.se2PerDecade.toFixed(2)})` : ""}.`,
     href: "#climate",
   });
@@ -114,7 +115,8 @@ export async function climateSection(root, ctx) {
       ${kpi(fmt(c.maatRecent, 1, " °C"), `Mean annual air temperature`, `latest ${th.n} years, ${esc(th.span)}`)}
       ${tr ? kpi(`${signed(tr.perDecade, 2)} °C`, "per decade, 1991–" + tr.to, `±${tr.se2PerDecade.toFixed(2)} (2 SE, OLS on annual means)`) : ""}
       ${kpi(`${fmtInt(fz.mean)} °C·d`, "Mean freezing index", `${fmtInt(F(fz.mean))} °F·d · ${fz.n} winters ${esc(fz.span)}`)}
-      ${kpi(`${fmtInt(fz.design)} °C·d`, "Design freezing index", `${fmtInt(F(fz.design))} °F·d · ${esc(fz.designSeasons.join(", "))}`)}
+      ${fz.designModern != null ? kpi(`${fmtInt(fz.designModern)} °C·d`, "Design freezing index, modern (UFC 2024)", `${fmtInt(F(fz.designModern))} °F·d · mean + 1.5 SD (SD ${fmtInt(fz.sd)} °C·d) of ${fz.n} winters; for pavements and foundations`) : ""}
+      ${kpi(`${fmtInt(fz.design)} °C·d`, fz.designModern != null ? "Design freezing index, traditional" : "Design freezing index", `${fmtInt(F(fz.design))} °F·d · mean of the 3 coldest: ${esc(fz.designSeasons.join(", "))}`)}
       ${kpi(`${fmtInt(th.mean)} °C·d`, "Mean thawing index", `${fmtInt(F(th.mean))} °F·d · ${th.n} summers ${esc(th.span)}`)}
       ${kpi(`${fmtInt(th.design)} °C·d`, "Design thawing index", `${fmtInt(F(th.design))} °F·d · ${esc(th.designSeasons.join(", "))}`)}
       ${kpi(`${esc(fz.meanOnset || "–")} → ${esc(fz.meanEnd || "–")}`, "Freezing season (mean)", "from the high to the low point of the curve")}
@@ -123,6 +125,23 @@ export async function climateSection(root, ctx) {
     </div>
     <div class="note">Reanalysis grid cell centred at ${fmt(d.lat, 2)}°, ${fmt(d.lon, 2)}°; values downscaled by Open-Meteo to ${fmtInt(d.elevation)} m.
     Data ${esc(c.first)} to ${esc(c.last)} (the reanalysis runs about 5 days behind). Reanalysis is not a measurement: it can be biased by a few degrees in mountain valleys and inversions.</div>`;
+
+  // ---- this winter's freezing n-factor measured at the station (worker/freeze.js nFactor)
+  if (ctx.st)
+    getDecisions()
+      .then((all) => {
+        const nf = all?.stations?.[ctx.st.id]?.n_factor;
+        const box = kpiBox.querySelector(".kpis");
+        if (!nf || !box) return;
+        const lab = nf.sensor.label_cm !== 0 ? `the sensor labelled ${nf.sensor.label_cm} cm (taken as the surface one)` : "the 0 cm sensor";
+        const read = nf.freezing >= 0.9 ? "close to the air: a cleared surface or an exposed sensor" : nf.freezing <= 0.3 ? "snow keeps most of the cold out" : "partly insulated";
+        box.insertAdjacentHTML(
+          "beforeend",
+          kpi(fmt(nf.freezing, 2), "Freezing n-factor this winter (station)", `surface ${fmtInt(nf.surface_fi_cd)} ÷ air ${fmtInt(nf.air_fi_cd)} °C·d since ${esc(dmy(nf.from))}, ${esc(lab)}: ${read}`),
+        );
+        report.sections.climate = { ...(report.sections.climate || {}), n_factor_station: nf };
+      })
+      .catch(() => {});
 
   // ---- MAAT bars with trend
   const done = c.years.filter((y) => y.complete);

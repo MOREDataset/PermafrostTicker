@@ -8,7 +8,7 @@ import { liveFor, stationById, series, nearestStation, DEPTH_COLOURS } from "./s
 import { nextPasses } from "./satellites.js";
 import { lineChart } from "./chart.js";
 import { toMGRS, compass, bearing } from "./lib/coords.js";
-import { getDecisions, PRIORITY, batteryText, accessText, soilOutlookText, headlineSoil, groundNowText, silentAge } from "./lib/decisions.js";
+import { getDecisions, PRIORITY, batteryText, accessText, soilOutlookText, headlineSoil, groundNowText, silentAge, dtg } from "./lib/decisions.js";
 import { nextSteps, nextStepsHtml } from "./lib/next-steps.js";
 import { vitals } from "./lib/vitals-view.js";
 import { getLearning, getPhotos, photoDate } from "./lib/learning.js";
@@ -465,7 +465,7 @@ async function columnBrief(st) {
   const head = headlineSoil(d?.soil);
   const ground = l?.soil_c ? groundNowText(st, l.soil_c, l?.age_min ?? null) : null;
   const items = [
-    ["Power", d ? batteryText(d.battery, l?.batt_v ?? null, silentAge(l), st.id) : null],
+    ["Power", d ? batteryText(d.battery, l?.batt_v ?? null, silentAge(l), st.id, d.battery_outlook) : null],
     ["Ground now", ground],
     ["Next two weeks", head ? soilOutlookText(head) : null],
     ["Winter access", d?.access?.soil?.available ? accessText(d.access) : null],
@@ -475,10 +475,11 @@ async function columnBrief(st) {
   const steps = nextStepsHtml(nextSteps(st, d, l, learn?.stations?.[st.id] || null, { max: 3 }), { reportHref: reportUrl(st.lat, st.lon, st.id) });
   el.innerHTML = `${p ? `<div class="prio prio-${p.cls}" role="status"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>` : ""}
     ${steps}
-    <h3 class="glance-h">Vital signs <span class="glance-when">${l?.time ? esc(akst(l.time)) : ""}</span></h3>
+    <h3 class="glance-h">Vital signs <span class="glance-when">${l?.time ? `${esc(akst(l.time))} · <abbr title="Date-time group, UTC">${esc(dtg(l.time))}</abbr>` : ""}</span></h3>
     ${v.now}
     ${v.stripes ? `<h3 class="glance-h">Ground, last 7 days <span class="glance-when">hourly, air on top</span></h3><div class="stripes-box">${v.stripes}</div>` : ""}
     ${v.next ? `<h3 class="glance-h">Next two weeks</h3>${v.next}` : ""}
+    ${v.visits ? `<h3 class="glance-h">Field days <span class="glance-when">wind chill in the work window, ECMWF 51 members</span></h3>${v.visits}` : ""}
     ${items.length ? `<details class="brief-more"><summary>In full sentences</summary><dl class="brief-kv">${items.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("")}</dl>${v.damping ? `<p class="brief-note">${esc(v.damping)}</p>` : ""}</details>` : ""}`;
   el.hidden = false;
 }
