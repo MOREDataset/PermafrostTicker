@@ -14,6 +14,7 @@ import { vitals } from "./lib/vitals-view.js";
 import { getLearning, getPhotos, photoDate } from "./lib/learning.js";
 import { STRATA_STYLE } from "./lib/strata.js";
 import { aerialHtml, fitZoom, ESRI_CREDIT } from "./lib/aerial.js";
+import { baseSources, byLayer, inventoryLine, KINDS } from "./lib/inventory.js";
 
 const STRATA = [
   { key: "orbital", sub: "Sentinel-1, NISAR and other Earth-observation satellites" },
@@ -32,6 +33,7 @@ let marker = [];
 let footprint = null;
 let current = null;
 let opener = null; // where keyboard focus was before the column opened
+let sources = []; // what data this point holds (lib/inventory.js), grown as searches answer
 const redraw = () => viewer?.scene.requestRender();
 
 export const esc = (s) =>
@@ -166,6 +168,11 @@ export async function openColumn({ lat, lon, stationId = null }) {
     ? `${esc(st.id)} <small>${esc(st.region)} · ${hemi(lat, lon)} · ${st.elev_ft.toLocaleString()} ft</small>`
     : `${hemi(lat, lon)} <small>Clicked location</small>`;
   setUrl(st ? { station: st.id } : { lat: lat.toFixed(5), lon: lon.toFixed(5) });
+  const l0 = st ? liveFor(st.id) : null;
+  sources = baseSources({ lat, lon, st, soilDepths: st ? st.soil_channels.map((c) => c.depth_cm) : [] }).map((x) =>
+    (x.id === "station" || x.id === "soil") && l0?.age_min != null ? { ...x, newest: `last record ${ago(l0.age_min)}` } : x,
+  );
+  renderCore(lat, lon);
   const mgrs = toMGRS(lat, lon, 5);
   const actions = document.getElementById("col-actions");
   actions.innerHTML = `<div class="btns">
@@ -195,10 +202,7 @@ export async function openColumn({ lat, lon, stationId = null }) {
   nav.querySelectorAll("a[data-go]").forEach((a) =>
     a.addEventListener("click", (e) => {
       e.preventDefault();
-      const sec = document.getElementById(`st-${a.dataset.go}`);
-      sec.open = true;
-      sec.scrollIntoView({ behavior: "smooth", block: "start" });
-      sec.querySelector("summary")?.focus({ preventScroll: true });
+      goLayer(a.dataset.go);
     }),
   );
   document.getElementById("column").hidden = false;
@@ -211,9 +215,88 @@ export async function openColumn({ lat, lon, stationId = null }) {
   for (const s of STRATA) showLegend(s.key);
 
   orbitalReadouts(lat, lon);
+  countScenes("nisar", lat, lon);
   airborneReadouts(lat, lon);
   surfaceReadouts(lat, lon, st);
   subsurfaceReadouts(lat, lon, st);
+}
+
+/** Open one layer of the column and bring it into view (layer chips and the data core). */
+function goLayer(key) {
+  const sec = document.getElementById(`st-${key}`);
+  if (!sec) return;
+  sec.open = true;
+  sec.scrollIntoView({ behavior: "smooth", block: "start" });
+  sec.querySelector("summary")?.focus({ preventScroll: true });
+}
+
+/** Add a source found by a search to this point's inventory (ignored if the column moved on). */
+function addSource(lat, lon, src) {
+  if (!stillCurrent(lat, lon)) return;
+  const i = sources.findIndex((x) => x.id === src.id);
+  if (i >= 0) sources[i] = src;
+  else sources.push(src);
+  renderCore(lat, lon);
+}
+
+const SCENE_SOURCE = {
+  s1: { layer: "orbital", name: "Radar scenes (Sentinel-1)", kind: "sat", days: 45 },
+  nisar: { layer: "orbital", name: "Radar scenes (NISAR)", kind: "sat", days: 120 },
+  uavsar: { layer: "airborne", name: "Airborne radar lines (NASA UAVSAR)", kind: "air", days: null },
+};
+/** The inventory entry for a radar search with results. */
+function sceneSource(kind, scenes) {
+  const S = SCENE_SOURCE[kind];
+  const latest = scenes.map((x) => x.time || "").sort().at(-1) || "";
+  const when = latest ? `latest ${Number(latest.slice(8, 10))} ${MONTHS[Number(latest.slice(5, 7)) - 1]} ${latest.slice(0, 4)}` : "";
+  return { layer: S.layer, id: kind, name: S.name, kind: S.kind, newest: `${scenes.length}${S.days ? ` in ${S.days} days` : ` line${scenes.length === 1 ? "" : "s"}`}${when ? `, ${when}` : ""}` };
+}
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Search a radar archive only to count what it holds here (the scene list searches when asked). */
+function countScenes(kind, lat, lon) {
+  getAsf(kind, lat, lon)
+    .then((r) => r.scenes?.length && addSource(lat, lon, sceneSource(kind, r.scenes)))
+    .catch(() => {});
+}
+
+/**
+ * The data core beside the picture: the four layers of the column as bands, each with its number of
+ * sources and one mark per source (its shape says the kind), and the list of them all below.
+ */
+function renderCore(lat, lon) {
+  const core = document.getElementById("col-core");
+  const list = document.getElementById("col-sources");
+  const groups = byLayer(sources);
+  const line = inventoryLine(sources);
+  core.setAttribute("aria-label", `Data at this point: ${line}`);
+  core.innerHTML =
+    `<div class="core-total" aria-hidden="true"><b>${sources.length}</b> sources</div>` +
+    groups
+      .map(
+        (g) => `<a class="core-band c-${g.layer}${g.n ? "" : " empty"}" href="#st-${g.layer}" data-go="${g.layer}">
+      <span class="core-top"><span class="core-n">${g.n}</span><span class="core-name">${STRATA_STYLE[g.layer].label}</span></span>
+      <span class="core-marks" aria-hidden="true">${g.items.map((x) => `<i class="m m-${x.kind}"></i>`).join("")}</span>
+      <span class="sr-only">: ${g.n} source${g.n === 1 ? "" : "s"}. Open this layer.</span></a>`,
+      )
+      .join("");
+  core.querySelectorAll("a[data-go]").forEach((a) =>
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      goLayer(a.dataset.go);
+    }),
+  );
+  core.hidden = false;
+  list.innerHTML = `<summary>${esc(line)}</summary><div class="src-list">${groups
+    .filter((g) => g.n)
+    .map(
+      (g) => `<div class="src-group c-${g.layer}"><h4><span class="dot" aria-hidden="true"></span>${STRATA_STYLE[g.layer].label}</h4><ul>${g.items
+        .map((x) => `<li><span class="m m-${x.kind}" aria-hidden="true"></span><span class="src-name">${esc(x.name)}<span class="sr-only">, ${KINDS[x.kind].label}</span></span>${x.newest ? `<span class="src-new">${esc(x.newest)}</span>` : ""}</li>`)
+        .join("")}</ul></div>`,
+    )
+    .join("")}<p class="src-key">${Object.entries(KINDS)
+    .map(([k, v]) => `<span class="key-item"><span class="m m-${k}" aria-hidden="true"></span>${v.label}</span>`)
+    .join("")}</p></div>`;
+  list.hidden = false;
 }
 
 function layerRow(stratum, L) {
@@ -327,6 +410,7 @@ async function sceneList(el, kind, lat, lon) {
     const r = await getAsf(kind, lat, lon);
     if (!stillCurrent(lat, lon)) return;
     el.className = "scene-list";
+    if (r.scenes.length) addSource(lat, lon, sceneSource(kind, r.scenes));
     if (!r.scenes.length) {
       el.innerHTML = `<div class="muted">${kind === "nisar" ? "No NISAR scenes over this point in the last 120 days. NISAR science products are still in early release." : kind === "uavsar" ? "No UAVSAR flight lines cover this point." : "No Sentinel-1 scenes in the last 45 days."}</div>`;
       return;
@@ -399,31 +483,37 @@ async function columnBrief(st) {
   el.hidden = false;
 }
 
-/** The picture at the top of the column: the station's field photo, and the site from above. */
+/**
+ * The site window at the top of the column: the station's field photo (or, for a point, the site
+ * from above), with the view switch laid over the picture and one short credit line under it.
+ */
 async function columnMedia(lat, lon, st) {
   const fig = document.getElementById("col-media");
-  fig.hidden = true;
-  fig.innerHTML = "";
+  fig.hidden = false;
+  fig.innerHTML = `<div class="photo" aria-hidden="true"></div>`; // keeps the window's place while the picture loads
   const photo = st ? (await getPhotos())[st.id] : null;
   if (!stillCurrent(lat, lon)) return;
   const z = st ? 16 : 14;
   const markers = [{ lat, lon, kind: st ? "site" : "point" }];
   const views = [];
-  if (photo)
+  if (photo) {
     views.push({
       key: "photo",
       label: "Field photo",
-      html: `<img class="photo" src="${esc(photo.small)}" alt="${esc(photo.alt || `${st.id} station`)}" loading="lazy">`,
-      caption: `${esc(photo.caption || "")}${photo.taken ? ` Taken ${esc(photoDate(photo.taken))}.` : ""} Photo: ${esc(photo.credit || "UND field crew")}.`,
+      html: `<img class="photo" src="${esc(photo.small)}" alt="${esc(photo.alt || `${st.id} station`)}" title="${esc(photo.caption || "")}" loading="lazy">`,
+      caption: `${photo.taken ? `${esc(photoDate(photo.taken))} · ` : ""}Photo: ${esc(photo.credit || "UND field crew")}`,
     });
+    addSource(lat, lon, { layer: "surface", id: "photo", name: "Field photo of the station", kind: "obs", newest: photo.taken ? photoDate(photo.taken) : "" });
+  }
   views.push({
     key: "above",
     label: "From above",
-    html: aerialHtml({ lat, lon, z, w: 640, h: 360, markers, alt: `Satellite image around ${st ? `station ${st.id}` : "the clicked point"}, about ${z === 16 ? "600 m" : "2.4 km"} across, with the ${st ? "station" : "point"} marked in the centre.` }),
-    caption: `${st?.position?.status === "proposed" ? "Marker at the proposed field-GPS position. " : st?.position?.status === "approximate" ? "Marker at an approximate position. " : ""}${ESRI_CREDIT}; dates vary by place, so the station may not be in the picture yet.`,
+    html: aerialHtml({ lat, lon, z, w: 480, h: 360, markers, alt: `Satellite image around ${st ? `station ${st.id}` : "the clicked point"}, about ${z === 16 ? "450 m" : "1.8 km"} across, with the ${st ? "station" : "point"} marked in the centre.` }),
+    caption: `${st?.position?.status === "proposed" ? "Proposed field-GPS position. " : st?.position?.status === "approximate" ? "Approximate position. " : ""}${ESRI_CREDIT}`,
+    title: "Image dates vary by place, so the station may not be in the picture yet.",
   });
-  fig.innerHTML = `${views.length > 1 ? `<div class="media-tabs" role="tablist" aria-label="Picture of this place">${views.map((v, i) => `<button role="tab" id="mt-${v.key}" aria-selected="${i === 0}" aria-controls="mp-${v.key}" tabindex="${i === 0 ? 0 : -1}" data-view="${v.key}">${v.label}</button>`).join("")}</div>` : ""}
-    ${views.map((v, i) => `<div class="media-pane" id="mp-${v.key}" ${views.length > 1 ? `role="tabpanel" aria-labelledby="mt-${v.key}"` : ""} ${i ? "hidden" : ""}>${v.html}<figcaption>${v.caption}</figcaption></div>`).join("")}`;
+  fig.innerHTML = `${views.map((v, i) => `<div class="media-pane" id="mp-${v.key}" ${views.length > 1 ? `role="tabpanel" aria-labelledby="mt-${v.key}"` : ""} ${i ? "hidden" : ""}>${v.html}<figcaption${v.title ? ` title="${esc(v.title)}"` : ""}>${v.caption}</figcaption></div>`).join("")}
+    ${views.length > 1 ? `<div class="media-tabs over" role="tablist" aria-label="Picture of this place">${views.map((v, i) => `<button role="tab" id="mt-${v.key}" aria-selected="${i === 0}" aria-controls="mp-${v.key}" tabindex="${i === 0 ? 0 : -1}" data-view="${v.key}">${v.label}</button>`).join("")}</div>` : ""}`;
   const tabs = [...fig.querySelectorAll("[role=tab]")];
   const show = (key) =>
     tabs.forEach((t) => {
@@ -473,6 +563,7 @@ async function surfaceReadouts(lat, lon, st) {
   try {
     const m = await openMeteo(lat, lon);
     if (!stillCurrent(lat, lon)) return;
+    addSource(lat, lon, { layer: "surface", id: "wxnow", name: "Weather and snow depth now (Open-Meteo models)", kind: "model", newest: "this hour" });
     box.innerHTML = `<h4>Weather now ${tag("model")}</h4><dl class="kv">
       <dt>Air temperature, 2 m</dt><dd>${fmt(m.temperature_2m, 1, " °C")}</dd>
       <dt>Snow depth</dt><dd>${fmt(m.snow_depth == null ? null : m.snow_depth * 100, 0, " cm")}</dd>
@@ -558,6 +649,7 @@ async function subsurfaceReadouts(lat, lon, st) {
   openMeteo(lat, lon)
     .then((m) => {
       if (!stillCurrent(lat, lon)) return;
+      addSource(lat, lon, { layer: "subsurface", id: "soilnow", name: "Soil temperature now, 0 to 54 cm (Open-Meteo models)", kind: "model", newest: "this hour" });
       tbox.innerHTML = `<h4>Soil temperature now ${tag("model")}</h4><dl class="kv">
         <dt>0 cm</dt><dd>${fmt(m.soil_temperature_0cm, 1, " °C")}</dd>
         <dt>6 cm</dt><dd>${fmt(m.soil_temperature_6cm, 1, " °C")}</dd>
@@ -575,6 +667,7 @@ async function subsurfaceReadouts(lat, lon, st) {
       sbox.innerHTML = `<h4>Soil profile (SoilGrids) ${tag("model")}</h4><div class="muted">No SoilGrids estimate here (water, ice or rock).</div>`;
       return;
     }
+    addSource(lat, lon, { layer: "subsurface", id: "soilgrids", name: "Soil texture, carbon and density to 2 m (SoilGrids 2.0)", kind: "model", newest: "2020" });
     const cell = (name, i, d) => fmt(by[name]?.depths[i]?.value, d);
     sbox.innerHTML = `<h4>Soil profile (SoilGrids) ${tag("model")}</h4><table class="profile"><thead><tr><th>Depth</th><th>Clay %</th><th>Sand %</th><th>Org. C g/kg</th><th>Bulk dens. kg/dm³</th></tr></thead><tbody>${depths
       .map((d, i) => `<tr><td>${esc(d.label)}</td><td>${cell("clay", i, 0)}</td><td>${cell("sand", i, 0)}</td><td>${cell("soc", i, 0)}</td><td>${cell("bdod", i, 2)}</td></tr>`)

@@ -103,10 +103,53 @@ nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-con
 .col-actions .ghost { padding: 5px 9px; font-size: 12px; }
 .col-coords { font-size: 11.5px; color: var(--ink-2); margin-top: 6px; font-variant-numeric: tabular-nums; user-select: all; }
 .col-scroll { overflow-y: auto; flex: 1; overscroll-behavior: contain; }
-/* ---- the picture at the top: field photo and the site from above */
-.col-media { margin: 0; padding: 10px 14px 4px; }
-.col-media figcaption { font-size: 11px; color: var(--ink-2); margin-top: 4px; line-height: 1.35; }
-.col-media .photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 35%; border-radius: 10px; display: block; background: #111a2e; }
+/* ---- the site window at the top: the picture, and the data core beside it */
+.col-hero { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 8px; padding: 10px 14px 6px; align-items: start; }
+.col-media { margin: 0; position: relative; min-width: 0; }
+.col-media figcaption { font-size: 10.5px; color: var(--ink-2); margin-top: 4px; line-height: 1.35; }
+.col-media .photo, .col-media .aerial { width: 100%; aspect-ratio: 4 / 3 !important; object-fit: cover; object-position: 50% 35%; border-radius: 10px; display: block; background: #111a2e; }
+.media-tabs.over { position: absolute; left: 6px; top: 6px; margin: 0; gap: 4px; }
+.media-tabs.over button { background: rgba(5, 10, 22, 0.86); border-color: rgba(255, 255, 255, 0.35); color: #fff; font-size: 11px; padding: 2px 8px; min-height: 24px; }
+.media-tabs.over button[aria-selected="true"] { background: rgba(5, 10, 22, 0.94); border-color: #fff; }
+/* the data core: the column's four layers as bands, top (orbit) to bottom (permafrost) */
+.col-core { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; align-self: stretch; aspect-ratio: auto; min-height: 0; }
+.core-total { font-size: 10.5px; color: var(--ink-2); padding: 4px 8px 3px; letter-spacing: 0.04em; border-bottom: 1px solid var(--line); }
+.core-total b { font-size: 15px; color: var(--ink); margin-right: 3px; font-variant-numeric: tabular-nums; }
+.core-band { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 4px 8px; min-height: 40px; text-decoration: none; color: var(--ink);
+  background: color-mix(in srgb, var(--k) 14%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--k) 35%, transparent); }
+.core-band:last-child { border-bottom: 0; }
+.core-band:hover, .core-band:focus-visible { background: color-mix(in srgb, var(--k) 26%, transparent); }
+.core-band:focus-visible { outline: 2px solid var(--k); outline-offset: -2px; }
+.core-band.empty .core-n { color: var(--ink-3); }
+.core-top { display: flex; align-items: baseline; gap: 5px; }
+.core-n { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.core-name { font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
+.core-marks { display: flex; flex-wrap: wrap; gap: 3px; min-height: 8px; }
+/* one mark per source; its shape gives the kind (key under the list) */
+.m { display: inline-block; width: 8px; height: 8px; flex: none; background: var(--k, var(--ink-2)); }
+.m-model { background: transparent; box-shadow: inset 0 0 0 1.5px var(--k, var(--ink-2)); }
+.m-sat { transform: rotate(45deg) scale(0.82); }
+.m-map { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.m-air { border-radius: 50%; }
+/* the list behind the numbers */
+.col-sources { margin: 0 14px 8px; font-size: 12px; }
+.col-sources > summary { cursor: pointer; color: var(--ink-2); padding: 2px 0; list-style-position: inside; }
+.col-sources > summary:hover { color: var(--ink); }
+.src-list { padding: 4px 0 2px; }
+.src-group h4 { display: flex; align-items: center; gap: 6px; margin: 8px 0 3px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+.src-group ul { list-style: none; margin: 0; padding: 0; }
+.src-group li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; padding: 2px 0; }
+.src-group li .m { margin-top: 2px; }
+.src-new { color: var(--ink-3); font-size: 11px; text-align: right; }
+.src-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; font-size: 11px; color: var(--ink-2); }
+.src-key .key-item { display: inline-flex; align-items: center; gap: 5px; }
+[data-theme="field"] .col-core { border: 2px solid #000; }
+[data-theme="field"] .core-band { background: #fff; border-bottom: 2px solid #000; color: #000; }
+[data-theme="field"] .core-band:hover, [data-theme="field"] .core-band:focus-visible { background: #ffe27a; }
+[data-theme="field"] .core-total, [data-theme="field"] .core-name, [data-theme="field"] .src-new, [data-theme="field"] .src-key, [data-theme="field"] .src-group h4, [data-theme="field"] .col-sources > summary { color: #222; }
+[data-theme="field"] .core-total { border-bottom: 2px solid #000; }
+[data-theme="field"] .media-tabs.over button { background: #fff; color: #000; border: 2px solid #000; }
+[data-theme="field"] .media-tabs.over button[aria-selected="true"] { background: #000; color: #fff; }
 /* ---- jump links to the four layers, kept in view while the column scrolls */
 .col-nav { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 14px; background: rgba(9, 16, 32, 0.96); border-bottom: 1px solid var(--line); }
 #col-body { flex: none; }
@@ -287,6 +330,8 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 }
 @media (max-width: 720px) {
   #network { top: 112px; left: 8px; width: min(300px, calc(100vw - 16px)); max-height: 40vh; }
+  /* the open column covers the lower screen on a phone: the network list steps aside until it closes */
+  body:has(#column:not([hidden])) #network { display: none; }
 }
 
 /* ---------------------------------------------------------------- field mode: high contrast for glare and bright light */
@@ -363,5 +408,4 @@ body.no-globe nav button:disabled, body.no-globe select:disabled { opacity: 0.45
 .brief-note { font-size: 11.5px; color: var(--ink-2); margin: 6px 0 0; }
 .ctx-h { margin: 0; padding: 12px 14px 2px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; display: flex; gap: 8px; align-items: baseline; border-top: 1px solid var(--line); }
 #col-ctx-h:not([hidden]) ~ .col-nav { top: 0; }
-#col-brief:not([hidden]) ~ .col-media .photo { aspect-ratio: 16 / 8; }
 [data-theme="field"] .ctx-h, [data-theme="field"] .glance-when, [data-theme="field"] .brief-note { color: #222; }
