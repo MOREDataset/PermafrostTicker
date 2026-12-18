@@ -1,7 +1,7 @@
 // "Next steps" for a station: the decision tools and the learning loop turned into a short list of
 // things to do, most urgent first, each linked to its evidence in the site report. Shared by the data
 // column on the globe and the site report. No browser imports, so the rules are tested in Node.
-import { LEVEL, dayMonth, silentAge } from "./decision-text.js";
+import { LEVEL, dayMonth, silentAge, batteryLow } from "./decision-text.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fin = (v) => v != null && Number.isFinite(v);
@@ -12,14 +12,15 @@ const RANK = { act: 0, watch: 1, ok: 2, info: 3 };
 function powerStep(st, d, l) {
   const b = d?.battery;
   const cut = b?.thresholds?.cutoff_v ?? 11;
-  const v = l?.batt_v ?? b?.latest_v ?? null;
+  const now = l?.batt_v ?? b?.latest_v ?? null;
+  const v = batteryLow(b, now); // the visit priority's measure: the daily low
   const silent = silentAge(l);
   if (silent != null) return { key: "power", level: "act", text: `Check power and the Starlink link: no data for ${span(silent)}.`, anchor: "power" };
   if (fin(v) && v <= cut + 0.3)
     return {
       key: "power",
       level: "act",
-      text: `Plan a power visit soon: the battery is at ${v.toFixed(2)} V, ${Math.max(0, v - cut).toFixed(2)} V above the ${cut.toFixed(1)} V ${st?.id === "DBSF10" ? "at which this station went silent" : "cutoff (DBSF10 went silent at 11.05 V)"}.`,
+      text: `Plan a power visit soon: the battery's ${fin(now) && Math.abs(now - v) >= 0.05 ? "daily low" : "voltage"} is ${v.toFixed(2)} V, ${Math.max(0, v - cut).toFixed(2)} V above the ${cut.toFixed(1)} V ${st?.id === "DBSF10" ? "at which this station went silent" : "cutoff (DBSF10 went silent at 11.05 V)"}.`,
       anchor: "power",
     };
   const c = b?.to_cutoff;

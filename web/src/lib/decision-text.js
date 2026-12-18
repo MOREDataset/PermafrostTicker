@@ -27,6 +27,16 @@ const pct = chance;
 
 const ageText = (min) => (min < 48 * 60 ? `${(min / 60).toFixed(0)} hours` : `${(min / 1440).toFixed(1)} days`);
 
+/**
+ * The battery voltage the visit priority goes by: the lower of the latest daily minimum and its trend now
+ * (worker/decide.js lowNow), else the reading now. The daily low, usually overnight, is when a weak
+ * battery browns out.
+ */
+export function batteryLow(b, now = null) {
+  const lows = [b?.latest_v, b?.trend_now_v].filter((x) => x != null && Number.isFinite(x));
+  return lows.length ? Math.min(...lows) : now;
+}
+
 /** A station counts as silent when its last record was more than 6 hours old at the time the files were copied. */
 export const SILENT_MIN = 6 * 60;
 /**
@@ -48,7 +58,8 @@ export function batteryText(b, latestV = null, ageMin = null, stationId = null) 
     const low = v > 11.3 ? "" : stationId === "DBSF10" ? ", about the level at which a station stops reporting" : ", near the level at which stations stop reporting (DBSF10 went silent at 11.05 V)";
     return `No reading for ${ageText(ageMin)}; the last was ${v.toFixed(2)} V${low}. A visit or a remote check of power and the link is needed.`;
   }
-  const now = v != null ? `${v.toFixed(2)} V now` : "No recent voltage";
+  const low = b.latest_v;
+  const now = v != null ? `${v.toFixed(2)} V now${low != null && Math.abs(low - v) >= 0.05 ? ` (daily low ${low.toFixed(2)} V)` : ""}` : "No recent voltage";
   if (b.status === "unknown") return `${now}. Not enough history for a trend yet.`;
   let s = now;
   if (b.status !== "declining") s += `, ${b.status} over the last two weeks`;
@@ -162,25 +173,28 @@ export function headlineSoil(soil) {
  */
 export function glanceTiles(st, d, l = null) {
   const tiles = [];
-  // ---- power: the same rules as the visit priority (worker/decide.js)
+  // ---- power: the same rules and the same measure as the visit priority (worker/decide.js): the level
+  // comes from the battery's daily low (and its trend), the value is the reading now
   const b = d?.battery;
   const v = l?.batt_v ?? b?.latest_v ?? null;
+  const low = batteryLow(b, v);
+  const lowTxt = low != null && v != null && Math.abs(low - v) >= 0.05 ? `daily low ${low.toFixed(2)} V, ` : "";
   const silentMin = silentAge(l);
   const silent = silentMin != null;
   const cut = b?.thresholds?.cutoff_v ?? 11;
   const warn = b?.thresholds?.warn_v ?? 12.2;
   let pw = { key: "power", label: "Power", value: v != null ? `${v.toFixed(2)} V` : "–", sub: "no trend yet", level: "info" };
   if (silent) pw = { ...pw, sub: `silent for ${ageText(silentMin)}`, level: "act" };
-  else if (v != null && v <= cut) pw = { ...pw, sub: `at or below the ${cut.toFixed(1)} V cutoff`, level: "act" };
-  else if (v != null && v <= cut + 0.3) pw = { ...pw, sub: `${(v - cut).toFixed(2)} V above the ${cut.toFixed(1)} V cutoff`, level: "act" };
+  else if (low != null && low <= cut) pw = { ...pw, sub: `${lowTxt}at or below the ${cut.toFixed(1)} V cutoff`, level: "act" };
+  else if (low != null && low <= cut + 0.3) pw = { ...pw, sub: `${lowTxt}${(low - cut).toFixed(2)} V above the ${cut.toFixed(1)} V cutoff`, level: "act" };
   else if (b?.status === "declining") {
     const c = b.to_cutoff;
     const mv = Math.round(Math.abs(b.slope_v_per_day) * 1000);
     if (c?.already) pw = { ...pw, sub: `at or below ${cut.toFixed(1)} V`, level: "act" };
     else if (c?.days != null && c.days <= 60) pw = { ...pw, sub: `−${mv} mV a day · ${cut.toFixed(0)} V in about ${c.days} days`, level: c.days <= 14 ? "act" : "watch" };
-    else pw = { ...pw, sub: `−${mv} mV a day, slowly`, level: v != null && v < warn ? "watch" : "ok" };
-  } else if (b?.status && b.status !== "unknown") pw = { ...pw, sub: v != null && v < warn ? `${b.status}, below ${warn.toFixed(1)} V` : b.status, level: v != null && v < warn ? "watch" : "ok" };
-  else if (v != null && v < warn) pw = { ...pw, sub: `below ${warn.toFixed(1)} V`, level: "watch" };
+    else pw = { ...pw, sub: `${lowTxt}−${mv} mV a day, slowly`, level: low != null && low < warn ? "watch" : "ok" };
+  } else if (b?.status && b.status !== "unknown") pw = { ...pw, sub: low != null && low < warn ? `${lowTxt}${b.status}, below ${warn.toFixed(1)} V` : b.status, level: low != null && low < warn ? "watch" : "ok" };
+  else if (low != null && low < warn) pw = { ...pw, sub: `${lowTxt}below ${warn.toFixed(1)} V`, level: "watch" };
   tiles.push(pw);
 
   // ---- ground now
