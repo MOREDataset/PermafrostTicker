@@ -291,6 +291,7 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 .net-foot { font-size: 11px; color: var(--ink-3); margin: 8px 4px 0; }
 .net-plan { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 0; padding: 8px 10px; min-height: 36px; border-radius: 8px; border: 1px solid rgba(122, 162, 255, 0.55); background: rgba(122, 162, 255, 0.12); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; }
 .net-plan:hover, .net-plan:focus-visible { background: rgba(122, 162, 255, 0.24); }
+.net-plan.net-data { margin-top: 6px; border-color: var(--line, rgba(160, 180, 230, 0.2)); background: rgba(255, 255, 255, 0.04); font-weight: 500; }
 .net-foot a { color: #a9c3ff; }
 
 /* ---------------------------------------------------------------- station bottom line in the column */
