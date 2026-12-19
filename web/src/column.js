@@ -574,6 +574,15 @@ async function surfaceReadouts(lat, lon, st) {
   }
 }
 
+/** The depth note: the heat-flow check when it ran (worker/depth.js), otherwise the station's own caveat. */
+function depthFlag(st, sd) {
+  if (sd?.status === "checked") {
+    const bad = sd.sensors.some((x) => ["swapped", "shallower", "deeper", "surface"].includes(x.verdict));
+    return `<div class="${bad ? "flag" : "muted"}">Soil sensor depths, checked from heat flow: ${esc(sd.summary)}</div>`;
+  }
+  return st.depth_unverified ? `<div class="flag">Soil sensor depths unverified: ${esc(st.depth_unverified)}.</div>` : "";
+}
+
 async function stationCard(st) {
   const l = liveFor(st.id);
   const box = readout("surface", `<div class="readout station-card"></div>`);
@@ -581,6 +590,7 @@ async function stationCard(st) {
     box.innerHTML = `<h4>${esc(st.id)} live data</h4><div class="muted">${signedIn() ? "Live values are loading or unavailable." : "Sign in to see live station data."}</div>`;
     return;
   }
+  const sd = (await getDecisions().catch(() => null))?.stations?.[st.id]?.sensor_depths || null;
   const soilRows = st.soil_channels
     .map((c) => `<dt><span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${DEPTH_COLOURS[c.depth_cm]}"></span> Soil ${c.depth_cm} cm</dt><dd>${fmt(l.soil_c?.[c.depth_cm], 2, " °C")}</dd>`)
     .join("");
@@ -593,7 +603,7 @@ async function stationCard(st) {
       <dt>Last record</dt><dd>${l.time ? `${akst(l.time)} · ` : ""}${ago(l.age_min)}</dd>
       ${snap ? `<dt>Files copied</dt><dd>${akst(snap)}</dd>` : ""}
       <dt>Link</dt><dd>${esc(st.connectivity)}</dd></dl>
-    ${st.depth_unverified ? `<div class="flag">Soil sensor depths unverified: ${esc(st.depth_unverified)}.</div>` : ""}
+    ${depthFlag(st, sd)}
     ${st.location_note ? `<div class="flag">Location: ${esc(st.location_note)}</div>` : ""}
     ${st.note ? `<div class="muted" style="margin-top:4px">${esc(st.note)}</div>` : ""}
     <div class="chart" style="margin-top:8px"><div class="muted">Loading 3-day chart…</div></div>

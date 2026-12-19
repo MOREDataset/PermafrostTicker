@@ -30,6 +30,7 @@ import { ensHourlyUrl, packHourlyEnsemble } from "../worker/ensemble.js";
 import { batteryFilter } from "../worker/battery.js";
 import { visitWindows } from "../worker/fieldwx.js";
 import { freezeOutlook, nFactor } from "../worker/freeze.js";
+import { sensorDepths } from "../worker/depth.js";
 
 const out = new URL("../dist/data/live/", import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -307,6 +308,18 @@ function predictions({ st, record, f, behaviour }) {
     console.warn(`${st.id}: n-factor failed: ${e.stack || e.message}`);
   }
   try {
+    // where each soil sensor really sits, from how heat moves between them (worker/depth.js)
+    const t0 = Date.now();
+    const sd = sensorDepths(record, behaviour, { seed: [...st.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) });
+    if (sd) {
+      res.sensor_depths = sd;
+      const ho = sd.holdout ? `; hold-out ${sd.holdout.inside}/${sd.holdout.n} labels inside the 80% range, median error ${sd.holdout.median_abs_error_cm} cm` : "";
+      console.log(`${st.id} sensor depths (${Date.now() - t0} ms, ${sd.status}${sd.state ? `, ${sd.state} hours` : ""}): ${sd.summary}` + (sd.sensors.some((x) => x.depth_cm) ? ` [${sd.sensors.map((x) => `${x.label_cm}→${x.depth_cm ? x.depth_cm.p50 : x.verdict}`).join(", ")}]` : "") + ho);
+    }
+  } catch (e) {
+    console.warn(`${st.id}: sensor depths failed: ${e.stack || e.message}`);
+  }
+  try {
     const cacheFile = new URL(`${tag(st)}_freeze.json`, CACHE);
     let fz = fresh(cacheFile, 6 * HOUR) ? readJson(cacheFile) : null;
     const cached = fz?.model === FREEZE_MODEL;
@@ -319,7 +332,7 @@ function predictions({ st, record, f, behaviour }) {
     }
     if (fz) {
       res.freeze = fz;
-      console.log(`${st.id} freeze-back (experimental${cached ? `, kept from ${fz.computed}` : `, ${fz.run_ms} ms`}): ` + (fz.skipped || fz.depths.map((d) => `${d.depth_cm} cm ${d.frozen.already ? "frozen" : `${d.frozen.median_date ?? "not by " + fz.horizon_days + " d"}`}`).join(", ")));
+      console.log(`${st.id} freeze-back (experimental${cached ? `, kept from ${fz.computed}` : fz.run_ms != null ? `, ${fz.run_ms} ms` : ""}): ` + (fz.skipped || fz.depths.map((d) => `${d.depth_cm} cm ${d.frozen.already ? "frozen" : `${d.frozen.median_date ?? "not by " + fz.horizon_days + " d"}`}`).join(", ")));
     }
   } catch (e) {
     console.warn(`${st.id}: freeze-back model failed: ${e.stack || e.message}`);
