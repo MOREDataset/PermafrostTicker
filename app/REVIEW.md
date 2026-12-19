@@ -31,11 +31,11 @@ Streamlit dashboard. The previous version is preserved in `app_v1_backup/`.
 
 | Check | Finding | Action |
 |---|---|---|
-| CRS | Sources: Jorgenson 2008 and ecoregions in Alaska Albers (EPSG:3338); Brown/IPA in a spherical Lambert azimuthal equal-area; ALT raster in EPSG:3338. All processing (dissolve, simplify, point sampling) done in EPSG:3338, output GeoJSON in WGS84. | OK. |
+| CRS | Sources: Jorgenson 2008 and ecoregions in Alaska Albers (EPSG:3338); Brown/IPA in a spherical Lambert azimuthal equal-area. All processing (dissolve, simplify, point sampling) done in EPSG:3338, output GeoJSON in WGS84. | OK. |
 | **Antimeridian** | Brown and ecoregion polygons crossing 180° (western Aleutians) wrapped around the globe when written to WGS84, so the simplified Brown display layer showed the **wrong class at 3 stations and nothing at 2**. | **Fixed:** all layers clipped to 179.9° W–129° W before reprojection. A QA step now samples the simplified display layers at each station and compares with the original polygons: all match. |
-| **ALT raster overlay** | PNG was warped to EPSG:4326 but Leaflet stretches overlays linearly in Web Mercator, misplacing the 65–70° N model domain by kilometres. No value legend. | **Fixed:** warped to EPSG:3857 with lat/lon bounds; colour-bar legend with cm values added. |
+| **Modeled active-layer overlay** | Internal HighwayStability model output shown on a public app. | **Removed 2026-12-19:** overlay, legend and station values taken out; not exported by `prepare_layers.py`. |
 | Simplification | 1 km Douglas–Peucker + 0.001° coordinate precision. Jorgenson source is 1:250,000 with 1–3 km positional error; Brown is 1:10,000,000. | Appropriate for zoom ≤ 8; stated in captions. |
-| Site values | Sampled from the **original** (unsimplified) polygons/raster at station coordinates. | OK; caption warns these are regional context (1–3 km / ~10 km uncertainty). |
+| Site values | Sampled from the **original** (unsimplified) polygons at station coordinates. | OK; caption warns these are regional context (1–3 km / ~10 km uncertainty). |
 | Class names | Jorgenson names now taken verbatim from the layer metadata ("Isolated (>0-10%)", "Large waterbodies (unfrozen below)"). Brown ground-ice classes were labelled with lowland thresholds everywhere. | **Fixed:** Brown classes now combine extent, ice content and landform (f = thick overburden: >20 / 10–20 / 0–10 %; r = thin overburden/bedrock: >10 / 0–10 %), per NSIDC GGD318. |
 | Citations | Only in the About tab. | Source line under every layer on the Map layers tab; full citations in About & methods. |
 

@@ -14,3 +14,6 @@ station_data_survey/tableau/*
 !station_data_survey/tableau/stations.csv
 station_data_survey/profile_report*
 *.part
+
+# Internal model outputs: never publish (removed 2026-12-19)
+app/layers/alt_overlay.*
