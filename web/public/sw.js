@@ -41,6 +41,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirst(event, req, new Request(url.origin + url.pathname), true));
     return;
   }
+  if (path.startsWith("data/release/")) return; // the research downloads (data.html): straight from the network, not kept here
   if (path.startsWith("data/") || path.endsWith(".webmanifest")) event.respondWith(networkFirst(event, req));
   // cesium/ and anything else: the browser's own handling (the globe needs the network for its imagery)
 });
