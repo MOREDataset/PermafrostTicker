@@ -178,6 +178,14 @@ const DEPTH_STATUS = {
   not_1d: "not possible here",
 };
 
+/** The depth check in a few words, for tables: "as labelled", "The 0 and 15 cm labels look swapped", ... */
+export function depthShort(sd) {
+  if (!sd) return "not run";
+  if (sd.status !== "checked") return DEPTH_STATUS[sd.status] || sd.status;
+  if (sd.sensors?.every((s) => s.verdict === "as_labelled")) return "as labelled";
+  return String(sd.summary || "").split(":")[0].replace(/\.$/, "");
+}
+
 /** One row per station: where it stands, what it measures, its record period and the depth check. */
 export function stationsTable(stations, records, decisions) {
   const head = [

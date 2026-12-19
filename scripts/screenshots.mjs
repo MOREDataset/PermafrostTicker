@@ -75,6 +75,16 @@ const closeBanner = (page) => page.click("#banner-close").catch(() => {});
   await shot(page, "globe-home");
   texts["globe-home"] = { summary: await text(page, "#net-sum"), list: await text(page, "#net-list") };
 
+  // the North Pole: no seam or smear where the base maps stop (85° N)
+  await page.evaluate(() => {
+    const v = window.__geotitan.viewer;
+    const C = v.camera.position.constructor;
+    v.camera.setView({ destination: C.fromDegrees(-150, 89.9, 3_000_000), orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 } });
+  });
+  await page.waitForTimeout(3000);
+  await tilesSettled(page);
+  await shot(page, "globe-pole");
+
   // a satellite card: the first satellite label that can be clicked is hard to find from outside; skip.
 
   // each station's column, most urgent first
@@ -125,6 +135,24 @@ const closeBanner = (page) => page.click("#banner-close").catch(() => {});
   await shot(page, "globe-no-webgl");
   texts["globe-no-webgl"] = { msg: await text(page, ".no-globe-msg"), summary: await text(page, "#net-sum") };
   await nogl.close();
+}
+
+// ---------------------------------------------------------------- research download (data.html)
+{
+  const page = await newPage();
+  await page.goto(`${SITE}data.html`);
+  await page.waitForSelector("#availability svg", { timeout: 60000 }).catch(() => log("data page: chart did not load"));
+  await page.waitForTimeout(1000);
+  await shot(page, "data-top");
+  await shot(page, "data-full", { fullPage: true });
+  texts["data-top"] = { hero: await text(page, ".data-hero"), stations: await text(page, "#stations"), cite: await text(page, "#cite-text") };
+  await page.context().close();
+  const phone = await newPage({ device: "Pixel 7" });
+  await phone.goto(`${SITE}data.html`);
+  await phone.waitForSelector("#availability svg", { timeout: 60000 }).catch(() => {});
+  await phone.waitForTimeout(800);
+  await shot(phone, "phone-data");
+  await phone.context().close();
 }
 
 // ---------------------------------------------------------------- site reports
