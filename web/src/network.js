@@ -3,10 +3,14 @@
 // It is also the accessible way into the globe: each row opens the station's data column.
 import { PRIORITY } from "./lib/decisions.js";
 import { esc } from "./lib/escape.js";
+import { silentAge } from "./lib/decision-text.js";
+import { KEY, snapshot, rotate, changes, grouped, since } from "./lib/changes.js";
 
 const HEALTH_LEVEL = { red: "high", orange: "medium", green: "low" };
 const RANK = { critical: 0, high: 1, medium: 2, low: 3 };
-const ago = (min) => (min == null ? "no data" : min < 90 ? `${min} min ago` : min < 48 * 60 ? `${(min / 60).toFixed(1)} h ago` : `${(min / 1440).toFixed(1)} days ago`);
+const span = (min) => (min < 90 ? `${min} min` : min < 48 * 60 ? `${(min / 60).toFixed(1)} h` : `${(min / 1440).toFixed(1)} days`);
+const ago = (min) => (min == null ? "no data" : `${span(min)} ago`);
+const LABEL = Object.fromEntries(Object.entries(PRIORITY).map(([k, v]) => [k, v.label]));
 const num = (v, d, unit) => (v == null || Number.isNaN(v) ? "–" : `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}${unit}`);
 
 /** Priority of a station: the decision tools when they ran, otherwise the live health colour. */
@@ -36,8 +40,12 @@ export function renderNetwork({ list, summary, stations, live = [], decisions = 
   list.innerHTML = rows
     .map(({ s, l, p }) => {
       const P = PRIORITY[p.level];
-      const why = p.reasons.length ? p.reasons.join("; ") : "nothing needs a visit";
-      const vals = l ? `${num(l.air_c, 1, " °C")} air · ${num(l.batt_v, 2, " V")} · ${ago(l.age_min)}` : "no live values";
+      // a late or silent station says so once, with the age counted now rather than at the last hourly run
+      const gap = p.reasons.findIndex((r) => /^(silent|no new record)/i.test(r));
+      const quiet = l?.age_min != null ? `${silentAge(l) != null ? "silent for" : "no new record for"} ${span(l.age_min)}` : null;
+      const reasons = p.reasons.map((r, i) => (i === gap && quiet ? quiet : r));
+      const why = reasons.length ? reasons.join("; ") : "nothing needs a visit";
+      const vals = l ? `${num(l.air_c, 1, " °C")} air · ${num(l.batt_v, 2, " V")}${gap >= 0 && quiet ? "" : ` · ${ago(l.age_min)}`}` : "no live values";
       return `<li><button type="button" class="net-row prio-${P.cls}" data-id="${esc(s.id)}" title="${esc(`${s.region}: ${opens}`)}">
         <span class="net-mark" aria-hidden="true">${P.mark}</span>
         <span class="net-id">${esc(s.id)}<span class="sr-only">,</span></span>
@@ -55,6 +63,33 @@ export function renderNetwork({ list, summary, stations, live = [], decisions = 
   const newest = live.map((l) => l.time).filter(Boolean).sort().at(-1);
   const when = newest ? ` Latest record ${akstHm(newest)} AKST.` : "";
   summary.textContent = `${rows.length} stations: ${act} need action, ${watch} to watch, ${ok} OK.${when}`;
+  sinceLastVisit(rows, live.length > 0 && decisions != null);
+}
+
+// ---------------------------------------------------------------- since your last visit (this browser only)
+let visit = null; // this page load's baseline, once the data are in
+
+function sinceLastVisit(rows, ready) {
+  const box = document.getElementById("net-changes");
+  if (!box || !ready) return;
+  const now = Date.now();
+  const cur = snapshot(rows.map(({ s, l, p }) => ({ id: s.id, level: p.level, silent: silentAge(l) != null })), now);
+  try {
+    visit ||= rotate(JSON.parse(localStorage.getItem(KEY) || "null"), now, cur);
+    localStorage.setItem(KEY, JSON.stringify({ prev: visit.base, cur }));
+  } catch {
+    return; // storage blocked: nothing to compare
+  }
+  const list = changes(visit.base, cur, LABEL);
+  if (!list) {
+    box.hidden = true;
+    return;
+  }
+  const ago = since(now - visit.base.t);
+  box.innerHTML = list.length
+    ? `<b>Since your last visit</b> ${ago} ago: ${grouped(list).map((c) => `<span class="${c.worse ? "worse" : "better"}">${esc(c.text)}</span>`).join("; ")}.`
+    : `No changes since your last visit ${ago} ago.`;
+  box.hidden = false;
 }
 
 function akstHm(iso) {
