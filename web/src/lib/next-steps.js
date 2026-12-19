@@ -42,6 +42,22 @@ function powerStep(st, d, l) {
 }
 
 /**
+ * What the heat-flow depth check asks for: null when it could not run (then the air-response notes
+ * decide), {step: null} when every placed sensor sits where its label says.
+ */
+export function depthStep(sd) {
+  if (sd?.status !== "checked") return null;
+  const S = sd.sensors || [];
+  const sw = S.filter((s) => s.verdict === "swapped").map((s) => s.label_cm).sort((a, b) => a - b);
+  if (sw.length >= 2) return { step: { key: "sensors", level: "watch", text: `On the next visit, check the ${sw[0]} and ${sw[1]} cm soil sensors: heat flow says their labels are swapped.`, anchor: "depths" } };
+  const off = S.find((s) => (s.verdict === "shallower" || s.verdict === "deeper") && s.depth_cm);
+  if (off) return { step: { key: "sensors", level: "watch", text: `On the next visit, check the ${off.label_cm} cm soil sensor: heat flow puts it at about ${Math.round(off.depth_cm.p50)} cm.`, anchor: "depths" } };
+  const sur = S.find((s) => s.verdict === "surface");
+  if (sur) return { step: { key: "sensors", level: "watch", text: `On the next visit, check the ${sur.label_cm} cm soil sensor: it reads like the ground surface.`, anchor: "depths" } };
+  return { step: null };
+}
+
+/**
  * Up to `max` next steps, most urgent first.
  * @param {object} st  the station (stations.json)
  * @param {object} d  its decision tools (decisions.json)
@@ -53,8 +69,11 @@ export function nextSteps(st, d, l = null, learnSt = null, { max = 3 } = {}) {
   const out = [];
   const p = powerStep(st, d, l);
   if (p) out.push(p);
-  // sensor depths that the learned response to the air puts in doubt
-  const beh = learnSt?.behaviour || [];
+  // sensor depths: the heat-flow check (worker/depth.js) when it placed the sensors, otherwise the
+  // learned response to the air
+  const dep = depthStep(d?.sensor_depths);
+  if (dep?.step) out.push(dep.step);
+  const beh = dep ? [] : learnSt?.behaviour || [];
   const swapped = beh.find((b) => (b.notes || []).some((n) => n.includes("swapped")));
   const exposed = beh.find((b) => b.surface_like && b.depth_cm > 0);
   if (swapped) {

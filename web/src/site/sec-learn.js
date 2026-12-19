@@ -3,10 +3,11 @@
 // unusual readings in the record with the model's view of each, and how all of it works.
 // The numbers come from learning.json, written every hour by GitHub Actions (worker/learn.js).
 import { getLearning } from "../lib/learning.js";
-import { chance } from "../lib/decisions.js";
+import { chance, getDecisions } from "../lib/decisions.js";
+import { depthCore, depthCaption, depthLine, VERDICT_LEVEL } from "../lib/depthcore.js";
 import { DEPTH_COLOURS } from "../lib/palette.js";
 import { timeChart, attachHover } from "../lib/svgchart.js";
-import { esc, fmt, block, addSource, report } from "./util.js";
+import { esc, fmt, block, addSource, report, failed } from "./util.js";
 import { brief } from "./brief.js";
 
 const TYPE = { spike: "Spike", jump: "Jump", flat: "Flat line", departure: "Off the model", airpair: "Air sensors disagree" };
@@ -29,7 +30,9 @@ export async function learnSection(root, ctx) {
   const verBox = block(root, "How past outlooks verified", ["obs", "model", "calc"], { id: "verify" });
   const evBox = block(root, "Unusual readings and the fault model", ["obs", "calc"], { id: "faults" });
   const senBox = block(root, "How each sensor follows the air", ["obs", "calc"], { wide: true, id: "sensors" });
+  const depBox = block(root, "Where the sensors really sit, from heat flow", ["obs", "calc"], { wide: true, id: "depths" });
   const howBox = block(root, "How the models learn", [], { wide: true, id: "learn-how", fold: true });
+  depthsBlock(depBox, st).catch((e) => (depBox.innerHTML = failed("The depth check", e)));
 
   const L = await getLearning();
   const S = L?.stations?.[st.id];
@@ -118,7 +121,7 @@ export async function learnSection(root, ctx) {
           <td>${b.notes.some((n) => n.includes("swapped")) ? `<span class="lv lv-watch">Labels swapped?</span>` : b.surface_like && b.depth_cm > 0 ? `<span class="lv lv-watch">Depth?</span>` : b.damped ? `<span class="lv lv-info">Damped</span>` : `<span class="lv lv-ok">As expected</span>`}</td></tr>`
       ).join("")}</tbody></table></div>
       ${flagged.length ? `<ul class="sensor-notes">${flagged.map((b) => b.notes.map((n) => `<li><b>${b.depth_cm} cm:</b> ${esc(n)}</li>`).join("")).join("")}</ul>` : ""}
-      <p class="note">Hours over the whole record after each sensor's first three days, snow-free and snow-covered together.</p>`;
+      <p class="note">Hours over the whole record after each sensor's first three days, snow-free and snow-covered together. The heat-flow check below says where each sensor sits.</p>`;
     report.sections.learning.sensors = B;
     if (serious.length) {
       const swapped = serious.find((b) => b.notes.some((n) => n.includes("swapped")));
@@ -181,4 +184,51 @@ function questionHtml(q, i) {
       </div>
     </div>
   </li>`;
+}
+
+// ---------------------------------------------------------------- sensor depths from heat flow (worker/depth.js)
+const STATE_WORD = { thawed: "thawed", frozen: "frozen" };
+async function depthsBlock(box, st) {
+  const all = await getDecisions();
+  const sd = all?.stations?.[st.id]?.sensor_depths;
+  if (!sd) {
+    box.innerHTML = `<div class="muted">The depth check has not run for this station yet; it runs with the hourly update.</div>`;
+    return;
+  }
+  report.sections.depths = sd;
+  addSource({ id: "horton1983", name: "Horton, Wierenga & Nielsen (1983), Evaluation of methods for determining the apparent thermal diffusivity of soil near the surface, Soil Science Society of America Journal 47: 25–32", what: "Damping and delay of temperature waves between buried sensors (the method the depth check generalises)", url: "https://scilit.com/publications/d42d1c5812e5be9e8bdbadb0f779b59c", licence: "Journal article" });
+  addSource({ id: "farouki1981", name: "Farouki (1981), Thermal properties of soils, CRREL Monograph 81-1 (DTIC ADA111734)", what: "Ranges of heat diffusivity for thawed and frozen soils, peat and moss (the depth check's priors)", url: "https://apps.dtic.mil/sti/html/tr/ADA111734/index.html", licence: "Public report via DTIC" });
+  // drawn at the width it is shown at, so the labels keep their size on a phone
+  const figW = Math.round(Math.max(280, Math.min(560, (box.clientWidth || 560) - 20)));
+  const tests = Object.values(all.stations || {}).flatMap((x) => x.sensor_depths?.holdout?.tests || []);
+  const abs = tests.map((t) => Math.abs(t.error_cm)).sort((a, b) => a - b);
+  const netLine = tests.length ? ` Across the network, ${tests.length} labels have been hidden this way: median error ${fmt(abs[Math.floor((abs.length - 1) / 2)], 1)} cm, ${tests.filter((t) => t.inside).length} of ${tests.length} inside the 80% range.` : "";
+  const here = sd.holdout ? `Tested on this station: hiding each label that came out right, one at a time, the method put that sensor back within ${fmt(sd.holdout.median_abs_error_cm, 1)} cm of its label (median), ${sd.holdout.inside} of ${sd.holdout.n} inside its 80% range.` : "";
+  const pairRows = (sd.pairs || [])
+    .map((p) => `<tr><td>${esc(p.upper.replace("soil_", ""))} → ${esc(p.lower.replace("soil_", ""))} cm</td><td>${esc(STATE_WORD[p.state] || p.state)}</td><td>${p.hours}</td><td>${fmt(p.sqrt_tau.p50, 2)} (${fmt(p.sqrt_tau.p10, 2)}–${fmt(p.sqrt_tau.p90, 2)})</td><td>${fmt(p.r2, 2)} / ${fmt(p.r2_reverse, 2)}</td><td>${p.r2 >= 0.8 ? (p.directed ? "yes" : "yes, order open") : "no"}</td></tr>`)
+    .join("");
+  const how = `<details class="method"><summary>How the check works</summary>
+    <p>Below any sensor, the soil turns that sensor's temperature swings into smaller, later ones, and by how much depends only on the distance and on how fast heat diffuses through the soil. For each pair of sensors, the hours when both were thawed (above +0.3 °C) or both frozen (below −1 °C) are fitted with the heat equation's own response to the upper sensor's record. Near 0 °C, freezing water carries the heat instead, so those hours are left out. The fit gives the damping distance between the two (√τ, in √hours) and which one the heat reaches first.</p>
+    <p>Damping distances add up along a column, so the pairs place every sensor on one line. A Bayesian step then draws the soil's heat diffusivity (a top layer of moss and peat, and the soil below it, from the ranges measured in such soils) and the top sensor's depth, places the sensors in centimetres, and weighs each draw by the labels: each label is taken as right (±3 cm) with 85% chance and otherwise says nothing. A label that the air-response check above already doubts counts for nothing. When the delays don't add up, or the sensors' order differs between the thawed and frozen months, heat is not moving straight down and no depth is claimed.</p>
+    <div class="tablewrap" tabindex="0"><table class="data"><caption class="sr-only">Fits for each pair of sensors</caption><thead><tr><th scope="col">Pair (upper → lower)</th><th scope="col">Months</th><th scope="col">Hours</th><th scope="col">Damping distance √τ (80%)</th><th scope="col">Fit R², this way / reversed</th><th scope="col">Used</th></tr></thead><tbody>${pairRows || `<tr><td colspan="6">No pair has 10 days in a row both thawed or both frozen yet.</td></tr>`}</tbody></table></div>
+    <p class="note">${esc(here)}${esc(netLine)} Sources: Horton et al. (1983) for the damping-and-delay method; Farouki (1981, CRREL Monograph 81-1) for soil heat diffusivity.</p></details>`;
+  if (sd.status !== "checked") {
+    box.innerHTML = `<p class="dc-lead">${esc(sd.summary)}</p>${how}`;
+    return;
+  }
+  const rows = sd.sensors
+    .map((s) => {
+      const L = depthLine(s);
+      const lv = VERDICT_LEVEL[s.verdict] || "info";
+      return `<tr><th scope="row"><i class="sw" style="background:${DEPTH_COLOURS[s.label_cm] || "#9aa6b8"}" aria-hidden="true"></i>${s.label_cm} cm</th><td>${esc(L.est)}</td><td>${s.p_label_right == null ? "–" : chance(s.p_label_right)}</td><td><span class="lv lv-${lv}">${esc(L.word[0].toUpperCase() + L.word.slice(1))}</span></td></tr>`;
+    })
+    .join("");
+  box.innerHTML = `<p class="dc-lead"><b>${esc(sd.summary)}</b></p>
+    <figure class="dc-box">${depthCore(sd, { width: figW, height: figW < 480 ? 280 : 300 })}<figcaption>${esc(depthCaption(sd))}</figcaption></figure>
+    <div class="tablewrap" tabindex="0"><table class="data depths"><caption class="sr-only">Labelled depth and depth from heat flow of each soil sensor</caption>
+      <thead><tr><th scope="col">Label</th><th scope="col">From heat flow (80% range)</th><th scope="col">Label right (±4 cm)</th><th scope="col">Check</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <p class="note">${esc(here)}</p>${how}`;
+  const bad = sd.sensors.filter((x) => ["swapped", "shallower", "deeper", "surface"].includes(x.verdict));
+  if (bad.length) brief("depths", { level: "watch", text: sd.summary, href: "#depths" });
 }

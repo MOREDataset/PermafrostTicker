@@ -148,7 +148,7 @@ function render() {
 
   briefInit($("brief-body"), st ? ["status", "priority", "ground", "mapped", "outlook", "access", "winter", "design", "field"] : ["status", "mapped", "winter", "design", "field"]);
   // the hero already shows a station's status, priority and next steps (power, sensors, position, questions)
-  if (st) briefCovered(["status", "priority", "learn", "sensors", "position"]);
+  if (st) briefCovered(["status", "priority", "learn", "sensors", "depths", "position"]);
   if (st?.position?.status === "proposed")
     brief("position", { level: "watch", text: `The marker uses the field crew's camera GPS, ${distanceKm(st.lat, st.lon, st.position.listed.lat, st.position.listed.lon).toFixed(1)} km from the station list's position, until UND confirms one of them.`, href: "#position" });
   else if (st?.position?.status === "approximate") brief("position", { level: "info", text: "The position is approximate: the camera GPS of the old station at this site.", href: "#position" });
@@ -209,7 +209,8 @@ async function vitalsCard(st) {
   const todo = nextSteps(st, d, l, learn?.stations?.[st.id] || null, { max: 5 });
   const steps = nextStepsHtml(todo, { headingTag: "h2" });
   // a sensor step says what the depth flag says, as something to do: keep one of them
-  if (todo.some((x) => x.key === "sensors")) $("hero-depth-flag")?.remove();
+  // once the heat-flow check has placed the sensors (worker/depth.js), its result replaces the old caveat
+  if (todo.some((x) => x.key === "sensors") || d?.sensor_depths?.status === "checked") $("hero-depth-flag")?.remove();
   if (p)
     $("hero-status").innerHTML = `<div class="prio prio-${p.cls}" role="status"><span class="prio-mark" aria-hidden="true">${p.mark}</span> <b>${esc(p.label)}</b>${d.priority.reasons.length ? `: ${esc(d.priority.reasons.join("; "))}` : ": nothing needs a visit now"}.</div>${steps}`;
   const v = vitals({ st, d, l, rows, battery: rec?.battery, mode: "report" });
