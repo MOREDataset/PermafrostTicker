@@ -6,10 +6,12 @@ name: Hourly GEOTITAN refresh
 
 on:
   schedule:
-    # Three slots an hour: GitHub delays or drops scheduled runs when Actions is busy (on 17 Dec
-    # only one of thirteen hourly runs started). A slot starts a build only when none started in
-    # the last 50 minutes, so the station server and the data providers still see about one an hour.
-    - cron: "7,27,47 * * * *"
+    # Every 5 minutes (at :03, :08, ... :58): GitHub delays or drops scheduled runs when Actions is
+    # busy, and with three slots an hour it started only 5 of about 80 between 17 Dec 18:30 and
+    # 18 Dec 22:15 UTC, so the site went 4 to 7 hours without new data. A slot starts a build only
+    # when none started in the last 50 minutes, so the station server and the data providers still
+    # see about one build an hour; a slot that is not needed ends in a few seconds.
+    - cron: "3-58/5 * * * *"
   workflow_dispatch:
 
 permissions:
