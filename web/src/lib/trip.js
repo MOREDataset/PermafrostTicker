@@ -312,6 +312,16 @@ export function planText(plan) {
 }
 
 const BINS = [0.2, 0.4, 0.6, 0.8];
+const MARK = { act: "▲", watch: "◆", task: "•", none: "" };
+/** The need a row's label names: the most urgent one. */
+const rowNeed = (r) => r.needs.items.find((i) => i.level === "act") || r.needs.items.find((i) => i.level === "watch") || r.needs.items[0];
+const needLabel = (r) => {
+  const lv = r.needs.level;
+  const need = rowNeed(r);
+  return `${MARK[lv] ? `${MARK[lv]} ` : ""}${need ? need.short : "no visit needed"}`;
+};
+/** Text width without a browser to measure it (Node tests): a generous guess, so labels never overrun. */
+const estWidth = (text, px, weight = 400) => [...text].length * px * (weight >= 600 ? 0.64 : 0.58);
 const binOf = (p) => (p == null ? "na" : String(BINS.filter((b) => r5(p) >= b - 1e-9).length));
 
 /**
@@ -320,7 +330,7 @@ const binOf = (p) => (p == null ? "na" : String(BINS.filter((b) => r5(p) >= b - 
  * left). Each cell: the chance of a workable window. Red line: a battery deadline (be there before it).
  * Outlined cells joined by a path: the suggested days. Dashed: sooner, for a silent station alone.
  */
-export function tripBoard(plan, { width = 760 } = {}) {
+export function tripBoard(plan, { width = 760, measure = estWidth } = {}) {
   const { days, rows } = plan;
   if (!days.length || !rows.length) return "";
   const cols = width < 560;
@@ -335,7 +345,9 @@ export function tripBoard(plan, { width = 760 } = {}) {
     cw = (width - labW - 2) / m;
     H = headH + n * rh + 4;
   } else {
-    labW = 160;
+    // wide enough for the longest row label ("▲ 1 in 10 flat by 29 Dec"), measured in the page's font
+    const widest = Math.max(...order.map((r) => Math.max(measure(r.st.id, 13, 700), measure(needLabel(r), 11, 600))));
+    labW = Math.round(Math.max(150, Math.min(21 + widest + 12, width * 0.34)));
     headH = 36;
     rh = 42;
     cw = (width - labW - 2) / n;
@@ -383,10 +395,9 @@ export function tripBoard(plan, { width = 760 } = {}) {
     o.push(`<line class="tb-road" x1="${rx}" x2="${rx}" y1="${(headH + rh / 2).toFixed(1)}" y2="${H - 16}"/>`);
     o.push(`<text class="tb-fbx" x="${rx + 9}" y="${H - 7}">Fairbanks</text>`);
   }
-  const MARK = { act: "▲", watch: "◆", task: "•", none: "" };
   order.forEach((r, k) => {
     const lv = r.needs.level;
-    const need = r.needs.items.find((i) => i.level === "act") || r.needs.items.find((i) => i.level === "watch") || r.needs.items[0];
+    const need = rowNeed(r);
     if (cols) {
       const c = cell(k, 0);
       const cx = c.x + cw / 2;
@@ -400,7 +411,7 @@ export function tripBoard(plan, { width = 760 } = {}) {
       o.push(`<circle class="tb-stop tb-s-${lv}" cx="9" cy="${cy.toFixed(1)}" r="5"/>`);
       o.push(`<g data-tip="${esc(`${r.st.id}: ${need ? r.needs.items.map((i) => i.text).join(" ") : "no visit needed"}`)}"><rect class="tb-hit" x="16" y="${c.y}" width="${labW - 18}" height="${rh}"/>`);
       o.push(`<text class="tb-id" x="21" y="${(cy - 3).toFixed(1)}">${esc(r.st.id)}</text>`);
-      o.push(`<text class="tb-need tb-n-${lv}" x="21" y="${(cy + 12).toFixed(1)}">${MARK[lv] ? `${MARK[lv]} ` : ""}${esc(need ? need.short : "no visit needed")}</text></g>`);
+      o.push(`<text class="tb-need tb-n-${lv}" x="21" y="${(cy + 12).toFixed(1)}">${esc(needLabel(r))}</text></g>`);
     }
     days.forEach((dt, i) => {
       const p = pOf(r.d, dt);

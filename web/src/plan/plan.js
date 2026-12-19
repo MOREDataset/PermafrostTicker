@@ -49,9 +49,19 @@ function drawBoard() {
   const box = $("tb-svg");
   if (!current || !box) return;
   const width = boardWidth();
-  box.innerHTML = tripBoard(current, { width });
+  box.innerHTML = tripBoard(current, { width, measure: measureText(box) });
   const o = $("board-orient");
   if (o) o.textContent = width < 560 ? "Fairbanks on the left, north to the right" : "north at the top, Fairbanks at the bottom";
+}
+
+/** Text widths in the board's own font, so the row labels get the room they need on any device. */
+function measureText(el) {
+  const ctx = document.createElement("canvas").getContext("2d");
+  const family = getComputedStyle(el).fontFamily || "sans-serif";
+  return (text, px, weight = 400) => {
+    ctx.font = `${weight} ${px}px ${family}`;
+    return ctx.measureText(text).width;
+  };
 }
 
 const boardWidth = () => Math.max(300, Math.min(1100, ($("tb-wrap")?.clientWidth || main.clientWidth - 40) - 2));
