@@ -1,7 +1,8 @@
 // Surface section of the site report: the station's whole record, or the nearest station.
-import { getLive, getRecord, recordCsvUrl, snapshotTime, STATIC } from "../data.js";
+import { getLive, getRecord, recordCsvUrl, snapshotTime, STATIC, asset } from "../data.js";
 import { STATION_BASE } from "../../../worker/data.js";
 import { QC } from "../../../worker/toa5.js";
+import { fileNames } from "../../../worker/dataset.js";
 import { DEPTH_COLOURS } from "../lib/palette.js";
 import { timeChart, profileChart, attachHover } from "../lib/svgchart.js";
 import { degreeDays, nFactor, zeroDepth, zeroCurtains } from "../lib/frozen.js";
@@ -196,6 +197,15 @@ export async function stationSection(root, ctx) {
   // ---- downloads
   const csvUrl = recordCsvUrl(st.id);
   const dl = metaBox.querySelector(".downloads");
+  if (STATIC) {
+    // the research download, rebuilt every hour with the methods note and checksums (data.html)
+    const f = fileNames(st.id);
+    const rel = (p) => asset(`data/release/${p}`);
+    dl.innerHTML = `<a class="ghost" href="${rel(f.daily)}" download>Daily (CSV)</a><a class="ghost" href="${rel(f.hourly)}" download>Hourly (CSV)</a>
+      <a class="ghost" href="${rel(f.quarter)}" download>Quarter-hourly (CSV)</a><a class="ghost" href="${asset("data.html")}">All stations, methods and citation</a>
+      <a class="ghost" href="${STATION_BASE}${st.id}/data/" target="_blank" rel="noopener">Raw logger files ↗</a>`;
+    return;
+  }
   dl.innerHTML = `${csvUrl ? `<a class="ghost" href="${csvUrl}" download>Whole record, quarter-hourly (CSV)</a>` : ""}
     <button class="ghost" data-dl="daily">Daily means (CSV)</button><button class="ghost" data-dl="hourly">Hourly means (CSV)</button>
     <a class="ghost" href="${STATION_BASE}${st.id}/data/" target="_blank" rel="noopener">Raw logger files ↗</a>`;

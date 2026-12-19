@@ -64,7 +64,7 @@ export function assembleRelease({ stations, records, decisions, masksBy = {}, qu
         position: st.position?.status || "listed",
         depths: st.soil_channels.map((c) => c.depth_cm),
         coverage: record?.daily ? R.coverage(st, record) : null,
-        depth_check: sd ? { status: sd.status, summary: sd.summary } : null,
+        depth_check: sd ? { status: sd.status, summary: sd.summary, short: R.depthShort(sd) } : null,
       };
     }),
     issues: R.knownIssues(stations, decisions),

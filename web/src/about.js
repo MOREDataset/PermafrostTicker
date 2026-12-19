@@ -17,8 +17,9 @@ export function aboutHtml(stations) {
   <ul>
     <li><b>Planners and operators</b>: start from Network status (left) to see which station needs attention, then open a station or
     any point. Its site report opens with a <b>Bottom line</b>: each takeaway with its level (Act, Watch, OK) and a link to the evidence.</li>
-    <li><b>Researchers</b>: every number is tagged Observed, Model, Map, Satellite or Computed. The site report has the whole station record,
-    35 years of climate indices, methods, model skill, sources with DOIs, and JSON and CSV downloads.</li>
+    <li><b>Researchers</b>: every number is tagged Observed, Model, Map, Satellite or Computed. The <a href="data.html">data page</a> has
+    every station's quality-checked record as daily, hourly and quarter-hourly CSV files, with the methods, checksums and a suggested
+    citation; the site report adds 35 years of climate indices, model skill and sources with DOIs.</li>
   </ul>
   <p class="about-key">Each layer keeps one colour in the column and in the site report, always next to its name and symbol:
   ${Object.entries(STRATA_STYLE).map(([k, v]) => `<span class="chip c-${k}"><span class="dot" aria-hidden="true"></span>${esc(v.label)}</span>`).join(" ")}</p>
