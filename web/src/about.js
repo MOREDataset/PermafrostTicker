@@ -23,7 +23,8 @@ export function aboutHtml(stations) {
   </ul>
   <p class="about-key">Each layer keeps one colour in the column and in the site report, always next to its name and symbol:
   ${Object.entries(STRATA_STYLE).map(([k, v]) => `<span class="chip c-${k}"><span class="dot" aria-hidden="true"></span>${esc(v.label)}</span>`).join(" ")}</p>
-  <h3 id="about-tools">Decision tools (computed every hour)</h3>
+  <p class="about-more">More about the methods, the stations, the sources and accessibility:</p>
+  <details class="about-fold"><summary><h3 id="about-tools">Decision tools (computed every hour)</h3></summary>
   <ul>
     <li><b>Maintenance priority</b>: Act now, Act soon, Watch or OK, from silence, the battery trend and the automated sensor checks.
     The battery outlook fits a robust (Theil–Sen) trend to each day's lowest voltage and projects when it reaches 12.2 V and 11.0 V,
@@ -41,7 +42,8 @@ export function aboutHtml(stations) {
     expert</b> in the site report. Each answer (a GitHub issue from a project member) retrains that model at the next hourly run, and confirmed
     faults are left out of the soil models' training.</li>
   </ul>
-  <h3>Strata Core: where the programme is going</h3>
+  </details>
+  <details class="about-fold"><summary><h3>Strata Core: where the programme is going</h3></summary>
   <p>The GEOTITAN programme's three Strata Core capabilities are below. This preview already runs live monitoring, automated quality
   checks, a quality-control model that learns from expert answers, anomaly flags and ensemble-based uncertainty in the decision tools; the rest are programme goals, not features of this site yet.</p>
   <div class="strata-core">
@@ -49,11 +51,13 @@ export function aboutHtml(stations) {
     <div><b>Multimodal data fusion</b>Data synchronisation, multi-input AI/ML workflows, signature-based data linking, distributed HPC processing.</div>
     <div><b>Data assimilation using AI/ML</b>Ensemble data assimilation, uncertainty quantification, anomaly detection, GEOTITAN MOBILITY support outputs.</div>
   </div>
-  <h3>Surface stratum: the Starlink-connected stations</h3>
+  </details>
+  <details class="about-fold"><summary><h3>Surface stratum: the Starlink-connected stations</h3></summary>
   <p>Six weather and soil stations of the UND Alaska Permafrost Network along the Dalton Highway report air temperature,
   humidity and soil temperature at up to four depths every 15 minutes over Starlink. Logger clocks run on Alaska Standard Time (UTC-9).</p>
   <table class="profile"><thead><tr><th>Station</th><th>Region</th><th>Lat, lon</th><th>Elevation</th><th>Open questions</th></tr></thead><tbody>${rows}</tbody></table>
-  <h3>Site report</h3>
+  </details>
+  <details class="about-fold"><summary><h3>Site report</h3></summary>
   <p>Every data column has an <b>Open site report</b> button. The report gathers everything known about that point on one page
   that can be shared, printed or downloaded: the station's whole quality-controlled record (hourly and daily, with completeness),
   the ground temperature profile and 0 °C depth, freezing and thawing degree-days and n-factors, zero-curtain spells and battery health;
@@ -62,14 +66,16 @@ export function aboutHtml(stations) {
   ground ice and soils; a Stefan thaw and frost depth estimate with Kersten conductivities; satellite passes, Sentinel-1 and NISAR
   acquisitions and MODIS land surface temperature; and the 7-day forecast. Every number is tagged as observed, model, map, satellite or
   computed, and every source is listed with its query and DOI.</p>
-  <h3>Conventions</h3>
+  </details>
+  <details class="about-fold"><summary><h3>Conventions</h3></summary>
   <ul>
     <li>Coordinates are WGS84. Links use decimal degrees (5 decimals, about 1 m); the column also shows MGRS. MGRS is not defined north of 84° N.</li>
     <li>Station loggers keep Alaska Standard Time (UTC-9) all year; satellite times are UTC.</li>
     <li>Model and map values are not measurements: ERA5 cells are about 9-31 km and SoilGrids is weakest in permafrost peatlands.</li>
     <li>Links such as <code>?station=DBNF22</code> or <code>?lat=68.63&amp;lon=-149.59</code> open the globe at that column; add them after the site address.</li>
   </ul>
-  <h3>Data sources</h3>
+  </details>
+  <details class="about-fold"><summary><h3>Data sources</h3></summary>
   <ul>
     <li>Satellite orbits: <a href="https://celestrak.org/NORAD/elements/" target="_blank" rel="noopener">CelesTrak</a> general perturbations elements, propagated with <a href="https://github.com/shashwatak/satellite-js" target="_blank" rel="noopener">satellite.js</a> (SGP4).</li>
     <li>Satellite imagery: <a href="https://nasa-gibs.github.io/gibs-api-docs/" target="_blank" rel="noopener">NASA GIBS</a> (VIIRS, MODIS land surface temperature, SMAP soil moisture, Blue Marble).</li>
@@ -85,13 +91,15 @@ export function aboutHtml(stations) {
     <li>Ensemble forecast for the ground-temperature outlook: ECMWF IFS 0.25° ensemble (51 members) through the <a href="https://open-meteo.com/en/docs/ensemble-api" target="_blank" rel="noopener">Open-Meteo Ensemble API</a>.</li>
     <li>Tundra-opening criteria: <a href="https://dnr.alaska.gov/mlw/cdn/pdf/factsheets/off-road-travel-on-the-north-slope-on-state-land.pdf" target="_blank" rel="noopener">Alaska DNR, Off-road travel on the North Slope on State land</a>.</li>
   </ul>
-  <h3>Accessibility</h3>
+  </details>
+  <details class="about-fold"><summary><h3>Accessibility</h3></summary>
   <p>Built to ${esc(A.accessibility.target)}. Everything on the globe can also be reached without it: the Network status list, the search box
   (coordinates, MGRS, a station ID or a place) and each site report, which has a table of values behind every chart and works with the keyboard.
   <b>Field mode</b> (top bar) switches to high-contrast colours for glare and bright light; it follows your system's "increase contrast" setting
   until you choose. <b>Pause motion</b> stops the spinning globe and the satellites; with "reduce motion" set on your system the globe starts still.
   Known limits: the 3D globe itself cannot be read by a screen reader and needs a mouse or touch to explore; satellite positions are shown only on the globe.
   <a href="${esc(A.accessibility.contact)}" target="_blank" rel="noopener">Report a problem or ask for the data in another format ↗</a></p>
+  </details>
   <h3>Who is behind it</h3>
   <p>${esc(A.project)} · ${esc(A.status)}. Station data: ${esc(A.network)}, ${esc(A.siting)}.${A.sponsor ? ` Sponsored by <a href="${esc(A.sponsor.url)}" target="_blank" rel="noopener">${esc(A.sponsor.name)}</a>.` : ""}</p>
   <p class="muted">${esc(A.disclaimer)}</p>`;

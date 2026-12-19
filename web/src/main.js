@@ -68,10 +68,10 @@ function renderBanner() {
     const d = new Date(Date.parse(snap) - 9 * 3600e3);
     const hhmm = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
     const mon = d.toLocaleString("en", { month: "short", timeZone: "UTC" });
-    when = ` Station files were last copied from the loggers ${d.getUTCDate()} ${mon} ${hhmm} AKST (${min < 90 ? `${min} min` : `${(min / 60).toFixed(1)} h`} ago).`;
+    when = ` · station files copied ${d.getUTCDate()} ${mon} ${hhmm} AKST (${min < 90 ? `${min} min` : `${(min / 60).toFixed(1)} h`} ago)`;
   }
   $("banner-text").textContent = STATIC
-    ? `Preview on GitHub Pages, without sign-in.${when}`
+    ? `Preview without sign-in${when}`
     : "Preview mode: sign-in is not set up yet. All layers and station data are open.";
   $("banner").hidden = false;
 }
@@ -292,6 +292,7 @@ function openDialog(id, focusId) {
   $(id).hidden = false;
   for (const b of BEHIND) $(b).inert = true;
   const target = (focusId && $(focusId)) || $(id).querySelector("h2");
+  target?.closest("details")?.setAttribute("open", ""); // a folded About section opens to show it
   target?.setAttribute("tabindex", "-1");
   target?.focus();
   if (focusId) target?.scrollIntoView({ block: "start" });
