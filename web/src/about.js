@@ -80,7 +80,7 @@ export function aboutHtml(stations) {
     <li>Soil properties: <a href="https://www.isric.org/explore/soilgrids" target="_blank" rel="noopener">ISRIC SoilGrids 2.0</a> (CC-BY 4.0).</li>
     <li>Permafrost maps: Jorgenson et al. (2008), Permafrost Characteristics of Alaska; Brown et al. (2002), <a href="https://nsidc.org/data/ggd318" target="_blank" rel="noopener">IPA Circum-Arctic Map, NSIDC GGD318</a>.</li>
     <li>Station photos: UND field crew, 2026 (location data removed). The "from above" view in the column: Esri World Imagery.</li>
-    <li>Base maps: Esri World Imagery and World Topographic; NASA Blue Marble (also used for the polar cap north of 85° N). The globe is <a href="https://cesium.com/platform/cesiumjs/" target="_blank" rel="noopener">CesiumJS</a> (Apache 2.0), used without a Cesium ion account.</li>
+    <li>Base maps: Esri World Imagery and World Topographic; NASA Blue Marble. North of 84° N, where these maps stop, a polar view of the same map (Esri Arctic Imagery or Arctic Ocean Base, Blue Marble in polar projection) is colour-matched to the base map, so the pole has no seam or smear. The globe is <a href="https://cesium.com/platform/cesiumjs/" target="_blank" rel="noopener">CesiumJS</a> (Apache 2.0), used without a Cesium ion account.</li>
     <li>Ensemble forecast for the ground-temperature outlook: ECMWF IFS 0.25° ensemble (51 members) through the <a href="https://open-meteo.com/en/docs/ensemble-api" target="_blank" rel="noopener">Open-Meteo Ensemble API</a>.</li>
     <li>Tundra-opening criteria: <a href="https://dnr.alaska.gov/mlw/cdn/pdf/factsheets/off-road-travel-on-the-north-slope-on-state-land.pdf" target="_blank" rel="noopener">Alaska DNR, Off-road travel on the North Slope on State land</a>.</li>
   </ul>
