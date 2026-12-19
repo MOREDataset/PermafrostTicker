@@ -118,6 +118,13 @@ test("plan: a silent station and a near-flat battery on one day trip, a sooner d
   assert.equal((svg.match(/class="tb-dead"/g) || []).length, 1);
   assert.equal((svg.match(/class="tb-alt"/g) || []).length, 1);
   assert.match(svg, /aria-label="Field trip plan for the next 15 days\. Day trip from Fairbanks: Thu 24 Dec\./);
+  // the row labels never run into the first column, whatever the font's widths
+  const wide = (t, px) => t.length * px * 0.9;
+  const svgW = tripBoard(plan, { width: 760, measure: wide });
+  const firstX = Number(svgW.match(/class="tb-c [^"]*" x="([\d.]+)"/)[1]);
+  const labels = [...svgW.matchAll(/class="tb-need [^"]*" x="21"[^>]*>([^<]*)</g)].map((x) => x[1]);
+  assert.ok(labels.length === 4);
+  for (const l of labels) assert.ok(21 + wide(l, 11) < firstX, `label "${l}" fits before x=${firstX}`);
   const phone = tripBoard(plan, { width: 358 });
   assert.match(phone, /class="tboard tb-cols"/);
   assert.match(phone, /Today/);
