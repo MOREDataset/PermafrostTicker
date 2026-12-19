@@ -17,8 +17,9 @@ export function aboutHtml(stations) {
   <ul>
     <li><b>Planners and operators</b>: start from Network status (left) to see which station needs attention, then open a station or
     any point. Its site report opens with a <b>Bottom line</b>: each takeaway with its level (Act, Watch, OK) and a link to the evidence.</li>
-    <li><b>Researchers</b>: every number is tagged Observed, Model, Map, Satellite or Computed. The site report has the whole station record,
-    35 years of climate indices, methods, model skill, sources with DOIs, and JSON and CSV downloads.</li>
+    <li><b>Researchers</b>: every number is tagged Observed, Model, Map, Satellite or Computed. The <a href="data.html">data page</a> has
+    every station's quality-checked record as daily, hourly and quarter-hourly CSV files, with the methods, checksums and a suggested
+    citation; the site report adds 35 years of climate indices, model skill and sources with DOIs.</li>
   </ul>
   <p class="about-key">Each layer keeps one colour in the column and in the site report, always next to its name and symbol:
   ${Object.entries(STRATA_STYLE).map(([k, v]) => `<span class="chip c-${k}"><span class="dot" aria-hidden="true"></span>${esc(v.label)}</span>`).join(" ")}</p>
@@ -80,7 +81,7 @@ export function aboutHtml(stations) {
     <li>Soil properties: <a href="https://www.isric.org/explore/soilgrids" target="_blank" rel="noopener">ISRIC SoilGrids 2.0</a> (CC-BY 4.0).</li>
     <li>Permafrost maps: Jorgenson et al. (2008), Permafrost Characteristics of Alaska; Brown et al. (2002), <a href="https://nsidc.org/data/ggd318" target="_blank" rel="noopener">IPA Circum-Arctic Map, NSIDC GGD318</a>.</li>
     <li>Station photos: UND field crew, 2026 (location data removed). The "from above" view in the column: Esri World Imagery.</li>
-    <li>Base maps: Esri World Imagery and World Topographic; NASA Blue Marble (also used for the polar cap north of 85° N). The globe is <a href="https://cesium.com/platform/cesiumjs/" target="_blank" rel="noopener">CesiumJS</a> (Apache 2.0), used without a Cesium ion account.</li>
+    <li>Base maps: Esri World Imagery and World Topographic; NASA Blue Marble. North of 84° N, where these maps stop, a polar view of the same map (Esri Arctic Imagery or Arctic Ocean Base, Blue Marble in polar projection) is colour-matched to the base map, so the pole has no seam or smear. The globe is <a href="https://cesium.com/platform/cesiumjs/" target="_blank" rel="noopener">CesiumJS</a> (Apache 2.0), used without a Cesium ion account.</li>
     <li>Ensemble forecast for the ground-temperature outlook: ECMWF IFS 0.25° ensemble (51 members) through the <a href="https://open-meteo.com/en/docs/ensemble-api" target="_blank" rel="noopener">Open-Meteo Ensemble API</a>.</li>
     <li>Tundra-opening criteria: <a href="https://dnr.alaska.gov/mlw/cdn/pdf/factsheets/off-road-travel-on-the-north-slope-on-state-land.pdf" target="_blank" rel="noopener">Alaska DNR, Off-road travel on the North Slope on State land</a>.</li>
   </ul>

@@ -16,6 +16,9 @@
 //                          worker/freeze.js, kept 6 hours in .era5-cache/)
 //   learning.json          active learning: how past outlooks verified, the fault model, questions for experts
 //   forecast_archive.json  every outlook issued (rolling 120 days), also kept in .era5-cache/
+// and into dist/data/release/ the research download of the data page (worker/dataset.js): cleaned daily,
+// hourly and quarter-hourly CSV per station, stations.csv, datapackage.json, README.md (methods and
+// citation), SHA256SUMS.txt, all of it in GEOTITAN_station_data.zip, and release.json for data.html.
 // The ERA5 downloads are kept between runs in .era5-cache/ (restored by actions/cache): the history
 // once a year, the current year every 6 hours and the soil series daily, to stay well inside
 // Open-Meteo's free limits (one call counted per two weeks of data).
@@ -31,6 +34,8 @@ import { batteryFilter } from "../worker/battery.js";
 import { visitWindows } from "../worker/fieldwx.js";
 import { freezeOutlook, nFactor } from "../worker/freeze.js";
 import { sensorDepths } from "../worker/depth.js";
+import { assembleRelease } from "../worker/release.js";
+import { ATTRIBUTION } from "../web/src/config.js";
 
 const out = new URL("../dist/data/live/", import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -42,6 +47,7 @@ writeFileSync(new URL("stations.json", out), JSON.stringify({ written, live }));
 for (const l of live) console.log(`${l.id}: ${l.time ?? "no data"} air ${l.air_c ?? "-"} C, batt ${l.batt_v ?? "-"} V ${l.error ?? ""}`);
 
 const records = new Map();
+const quarterCsv = new Map(); // station id -> the quarter-hour CSV, again for the research download
 for (const st of stations) {
   try {
     const [q, d] = await Promise.all([readFullTable(st.id, "QtrHrly"), readFullTable(st.id, "HrlyDiag")]);
@@ -51,7 +57,8 @@ for (const st of stations) {
     record.written = written;
     record.source = { directory: `${STATION_BASE}${st.id}/data/`, files: [q.file, d.file].filter(Boolean) };
     writeFileSync(new URL(`${st.id}_record.json`, out), JSON.stringify(record));
-    writeFileSync(new URL(`${st.id}_qtrhrly.csv`, out), recordCsv(st, q.rows));
+    quarterCsv.set(st.id, recordCsv(st, q.rows));
+    writeFileSync(new URL(`${st.id}_qtrhrly.csv`, out), quarterCsv.get(st.id));
 
     // last 7 days for the station card on the globe
     const since = Date.now() - 7 * 86400_000;
@@ -381,4 +388,17 @@ try {
   console.log(`Learning: ${n.events} events, ${n.questions} questions, ${learning.model.answers_used} answers used; archive ${n.outlooks_archived} outlooks since ${n.archive_started}`);
 } catch (e) {
   console.warn(`Learning step failed: ${e.stack || e.message}`);
+}
+
+// ---------------------------------------------------------------- the research download (data.html)
+try {
+  const relDir = new URL("../release/", out);
+  mkdirSync(relDir, { recursive: true });
+  const { files, archive, release } = assembleRelease({ stations, records, decisions, masksBy, quarterCsv, written, homepage: `${SITE_URL}data.html`, cite: ATTRIBUTION.citation });
+  for (const f of files) writeFileSync(new URL(f.path, relDir), f.buf);
+  writeFileSync(new URL(release.zip.path, relDir), archive);
+  writeFileSync(new URL("release.json", relDir), JSON.stringify(release));
+  console.log(`Data release ${release.version}: ${files.length} files, ZIP ${(archive.length / 1e6).toFixed(2)} MB, ${release.masked} masked fault${release.masked === 1 ? "" : "s"}`);
+} catch (e) {
+  console.warn(`Data release failed: ${e.stack || e.message}`);
 }
