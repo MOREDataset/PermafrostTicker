@@ -33,6 +33,12 @@ button { cursor: pointer; }
 .loading::after { content: " "; display: inline-block; width: 10px; height: 10px; margin-left: 6px; border: 2px solid var(--ink-3); border-top-color: transparent; border-radius: 50%; animation: spin 0.9s linear infinite; vertical-align: -1px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .error { color: #ffc9c5; font-size: 13px; }
+/* offline (sw.js): what the page shows without a signal, and the save button on the trip plan */
+.offline-note { margin: 0; padding: 8px 20px; background: #3b2a06; color: #ffe2b8; font-size: 13.5px; border-bottom: 1px solid #f0a53a; }
+.offline-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.offline-box .primary { min-height: 36px; }
+.offline-box .primary:disabled { opacity: 0.6; cursor: progress; }
+.offline-box [role="status"] { color: var(--ink-2); flex: 1 1 260px; }
 
 /* ---------------------------------------------------------------- top bar */
 .rp-top {
@@ -258,6 +264,8 @@ ul.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
 [data-theme="field"] body.report { background: #fff; }
 [data-theme="field"] a { color: #0033a0; text-decoration-thickness: 2px; }
 [data-theme="field"] .rp-top { background: #fff; border-bottom: 2px solid #000; backdrop-filter: none; }
+[data-theme="field"] .offline-note { background: #ffe27a; color: #000; border-bottom: 2px solid #000; }
+[data-theme="field"] .offline-box .primary { background: #0033a0; color: #fff; }
 [data-theme="field"] .toc { background: #fff; }
 [data-theme="field"] .toc a, [data-theme="field"] .ghost, [data-theme="field"] .rp-actions a { background: #fff; color: #000; border: 2px solid #000; }
 [data-theme="field"] .ghost:hover, [data-theme="field"] .toc a:hover { background: #ffe27a; }

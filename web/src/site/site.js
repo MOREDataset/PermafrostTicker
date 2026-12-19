@@ -3,7 +3,7 @@
 import "../shared.css";
 import "./site.css";
 import { initAuth, signedIn, login } from "../auth.js";
-import { asset, STATIC, getLive } from "../data.js";
+import { asset, STATIC, getLive, snapshotTime } from "../data.js";
 import { formatDD, formatSigned, formatDMS, toUTM, formatUTM, toMGRS, distanceKm, bearing, compass } from "../lib/coords.js";
 import { sunDay, polarPeriods } from "../lib/sun.js";
 import { esc, fmt, fmtInt, $, getJSON, addSource, report, onSources, copy, download, inOffset, dmy, dayTime } from "./util.js";
@@ -26,10 +26,12 @@ import { sourcesHtml, citation } from "./sources.js";
 import { briefInit, brief, briefItems, briefCovered } from "./brief.js";
 import { initTheme } from "../lib/theme.js";
 import { ATTRIBUTION, footerHtml } from "../config.js";
+import { registerOffline, offlineNote } from "../lib/offline.js";
 
 const main = $("report");
 const params = new URLSearchParams(location.search);
 initTheme($("theme-toggle"));
+registerOffline();
 
 function fail(msg) {
   main.innerHTML = `<section class="card"><h2>Site report</h2><p>${msg}</p><p><a href="./">Back to the globe</a></p></section>`;
@@ -173,7 +175,10 @@ function render() {
   getLive()
     .then((all) => (ctx.live = all.find((x) => x.id === st?.id) || null))
     .catch(() => null)
-    .finally(() => decisionSection(body("decide"), ctx));
+    .finally(() => {
+      decisionSection(body("decide"), ctx);
+      offlineNote($("offline-note"), snapshotTime, (t) => dayTime(t, -9, "AKST"));
+    });
   learnSection(body("learn"), ctx);
   if (st) vitalsCard(st);
   heroMedia(lat, lon, st);
