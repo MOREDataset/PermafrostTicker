@@ -1,0 +1,1 @@
+{"model":"freeze-1","computed":"2026-12-19T01:02:40.203Z","skipped":"no working soil sensor below the surface","sensors":[{"key":"soil_0","depth_cm":0,"label_cm":0}],"notes":["15 cm sensor left out: it follows the air like a surface sensor."]}
