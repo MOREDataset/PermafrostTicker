@@ -21,3 +21,6 @@ dist/
 .wrangler/
 .dev.vars
 .era5-cache/
+
+# Internal model outputs: never publish (removed 2026-12-19)
+app/layers/alt_overlay.*
