@@ -356,7 +356,8 @@ export function knownIssues(stations, decisions) {
 
 const issueLine = (i) => `**${i.station}, ${i.topic}${i.unconfirmed ? " (heat-flow check, not yet confirmed in the field)" : ""}:** ${i.text}`;
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
-const count = (n) => WORDS[n] || String(n);
+/** Small counts as words, capitalised for the start of a sentence: "Six permafrost stations ...". */
+export const count = (n) => WORDS[n] || String(n);
 
 export function readme({ version, written, homepage, stations, records, decisions, masksBy, cite }) {
   const c = citation({ cite, version, url: homepage, accessed: written });
