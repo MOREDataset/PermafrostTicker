@@ -1,15 +1,13 @@
 // The Cesium globe, set up without Cesium ion: no ion imagery, terrain, geocoder or token.
+import { floorLayer, capLayer } from "./polarcap.js";
 import {
   Viewer,
   Ion,
   ImageryLayer,
   UrlTemplateImageryProvider,
   WebMapTileServiceImageryProvider,
-  WebMapServiceImageryProvider,
   WebMercatorTilingScheme,
-  GeographicTilingScheme,
   EllipsoidTerrainProvider,
-  Rectangle,
   Credit,
   Cartesian2,
   Cartesian3,
@@ -49,22 +47,6 @@ export function esriTopo() {
   });
 }
 
-/**
- * Web Mercator tiles stop at 85.05° N, so on their own they leave a hole (or a smear) at the pole.
- * This cap fills 85-90° N with NASA Blue Marble from the GIBS geographic (EPSG:4326) WMS.
- */
-export function polarCap() {
-  return new WebMapServiceImageryProvider({
-    url: "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi",
-    layers: "BlueMarble_ShadedRelief_Bathymetry",
-    parameters: { format: "image/jpeg", transparent: false },
-    tilingScheme: new GeographicTilingScheme(),
-    rectangle: Rectangle.fromDegrees(-180, 85, 180, 90),
-    maximumLevel: 7,
-    credit: new Credit("Polar cap: NASA Blue Marble via NASA GIBS"),
-  });
-}
-
 export function blueMarble() {
   return new WebMapTileServiceImageryProvider({
     url: "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/default/GoogleMapsCompatible_Level8/{TileMatrix}/{TileRow}/{TileCol}.jpeg",
@@ -79,7 +61,9 @@ export function blueMarble() {
 
 export function createGlobe(container) {
   const viewer = new Viewer(container, {
-    baseLayer: new ImageryLayer(esriImagery()),
+    // An empty floor at the bottom: CesiumJS stretches the bottom layer's edge pixels over the rest of
+    // the globe, which smeared the base map over the North Pole. The base map goes on top of it.
+    baseLayer: floorLayer(),
     terrainProvider: new EllipsoidTerrainProvider(),
     baseLayerPicker: false,
     geocoder: false,
@@ -96,48 +80,48 @@ export function createGlobe(container) {
     requestRenderMode: true,
     maximumRenderTimeChange: 0,
   });
+  viewer.imageryLayers.add(new ImageryLayer(esriImagery()), 1);
   // 30 frames a second is smooth enough for slow satellites and halves the GPU work of 60 Hz screens.
   viewer.targetFrameRate = 30;
-  // A dark ocean shows through while tiles load or if a tile server is down.
-  viewer.scene.globe.baseColor = Color.fromCssColorString("#0b1d3a");
   viewer.scene.globe.enableLighting = false;
   viewer.scene.screenSpaceCameraController.minimumZoomDistance = 2_000;
   viewer.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
-  const cap = new ImageryLayer(polarCap());
-  viewer.imageryLayers.add(cap); // stays just above the base map
-  caps.set(viewer, cap);
-  styleCap(viewer, "esri");
+  setOcean(viewer, "esri");
+  refreshCap(viewer, "esri");
   viewer.camera.setView(ARCTIC_VIEW);
   return viewer;
 }
 
 const BASES = { esri: esriImagery, topo: esriTopo, bluemarble: blueMarble };
 
-// How the polar cap blends with each base map: Blue Marble is tinted towards the lighter Esri ocean,
-// and the pale topographic map gets a matching flat ocean colour instead of imagery.
+// The globe's own colour shows wherever no map has pixels yet (while tiles load, or if a tile server
+// is down): a dark ocean under the imagery, the pale topographic ocean under the topographic map.
+const OCEAN = { esri: "#0b1d3a", topo: "#c9dfee", bluemarble: "#0b1d3a" };
+const setOcean = (viewer, which) => (viewer.scene.globe.baseColor = Color.fromCssColorString(OCEAN[which] || OCEAN.esri));
+
+// The seamless polar cap (polarcap.js) sits just above the base map: floor 0, base map 1, cap 2.
 const caps = new WeakMap();
-const CAP_STYLE = {
-  esri: { show: true, hue: 0.14, brightness: 1.6, saturation: 1, contrast: 0.75, ocean: "#0b1d3a" },
-  topo: { show: false, ocean: "#c9dfee" },
-  bluemarble: { show: true, hue: 0, brightness: 1, saturation: 1, contrast: 1, ocean: "#0b1d3a" },
-};
-function styleCap(viewer, which) {
-  const st = CAP_STYLE[which] || CAP_STYLE.esri;
-  const cap = caps.get(viewer);
-  if (cap) {
-    cap.show = st.show;
-    if (st.show) Object.assign(cap, { hue: st.hue, brightness: st.brightness, saturation: st.saturation, contrast: st.contrast });
-  }
-  viewer.scene.globe.baseColor = Color.fromCssColorString(st.ocean);
+async function refreshCap(viewer, which) {
+  const st = caps.get(viewer) || { layer: null, which: null };
+  caps.set(viewer, st);
+  st.which = which;
+  if (st.layer) st.layer.show = false; // made for the previous base map
+  const layer = await capLayer(which);
+  if (st.which !== which || viewer.isDestroyed()) return; // the base map changed meanwhile
+  const layers = viewer.imageryLayers;
+  if (st.layer) layers.remove(st.layer, true);
+  st.layer = layer;
+  if (layer) layers.add(layer, Math.min(2, layers.length));
+  viewer.scene.requestRender();
 }
 
 export function setBase(viewer, which) {
   const layers = viewer.imageryLayers;
-  const base = layers.get(0);
-  const next = new ImageryLayer((BASES[which] || esriImagery)());
-  layers.add(next, 0);
+  const base = layers.get(1);
+  layers.add(new ImageryLayer((BASES[which] || esriImagery)()), 1);
   layers.remove(base, true);
-  styleCap(viewer, which);
+  setOcean(viewer, which);
+  refreshCap(viewer, which);
 }
 
 /**
