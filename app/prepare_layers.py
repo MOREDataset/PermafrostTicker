@@ -2,10 +2,10 @@
 
 Usage: python -I app/prepare_layers.py [SOURCE_ROOT]
 SOURCE_ROOT defaults to Desktop/HighwayStability, where the past-project
-GIS files live. Writes app/layers/*.geojson, app/layers/alt_overlay.png(+json)
-and app/layers/station_site_attributes.csv. Re-run only if sources change.
+GIS files live. Writes app/layers/*.geojson and app/layers/station_site_attributes.csv.
+Re-run only if sources change. The project's modeled active-layer raster is an internal,
+unpublished product: it is deliberately not exported here.
 """
-import json
 import sys
 import warnings
 from pathlib import Path
@@ -13,12 +13,7 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
-import rasterio
 import shapely
-from matplotlib import colormaps
-from PIL import Image
-from pyproj import Transformer
-from rasterio.warp import Resampling, calculate_default_transform, reproject
 from shapely.geometry import box
 
 warnings.filterwarnings("ignore")
@@ -30,7 +25,6 @@ SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else APP.parents[1] / "HighwayStabi
 JORGENSON = SRC / "review/ground_ice/shp/233-permafrost-characteristics-of-alaska-2008-sha/Permafrost_AK_2008_AlbAK83.shp"
 BROWN = SRC / "data/raw/ggd318_map_circumarctic/permaice.shp"
 ECOREG = SRC / "data/raw/ecoregions_simplified/ecoregions_simplified.shp"
-ALT = SRC / "modeling/outputs_v3_precip/baseline_v3_precip_alt_baseline_cm.tif"
 
 AK_ALBERS = "EPSG:3338"
 SIMPLIFY_M = 1000  # simplification tolerance in metres (keeps each file ~1 MB)
@@ -118,33 +112,6 @@ def main():
     er = gpd.read_file(ECOREG).to_crs(AK_ALBERS)
     write(er, "ecoregions_level2", ["LEVEL_2"])
     attrs["Ecoregion (level 2)"] = gpd.sjoin(pts, er, how="left", predicate="within")["LEVEL_2"].values
-
-    # Modeled active-layer thickness (HighwayStability baseline v3). Leaflet stretches an
-    # ImageOverlay linearly in Web Mercator, so the PNG must be warped to EPSG:3857
-    # (warping to EPSG:4326 misplaces it by kilometres over 65-70 N).
-    with rasterio.open(ALT) as src:
-        dst_tf, w, h = calculate_default_transform(src.crs, "EPSG:3857", src.width, src.height, *src.bounds)
-        arr = np.full((h, w), np.nan, dtype="float32")
-        reproject(rasterio.band(src, 1), arr, dst_transform=dst_tf, dst_crs="EPSG:3857",
-                  resampling=Resampling.nearest, dst_nodata=np.nan)
-        nodata = src.nodata
-        xs, ys = pts.geometry.x.values, pts.geometry.y.values
-        vals = [v[0] for v in src.sample(zip(xs, ys))]
-    if nodata is not None:
-        arr[arr == nodata] = np.nan
-    vmin, vmax = np.nanpercentile(arr, [2, 98])
-    rgba = colormaps["viridis"]((arr - vmin) / (vmax - vmin))
-    rgba[..., 3] = np.where(np.isnan(arr), 0, 0.75)
-    Image.fromarray((rgba * 255).astype("uint8")).save(LAYERS / "alt_overlay.png")
-    x0, y1 = dst_tf * (0, 0)
-    x1, y0 = dst_tf * (w, h)
-    (west, east), (south, north) = Transformer.from_crs(3857, 4326, always_xy=True).transform([x0, x1], [y0, y1])
-    (LAYERS / "alt_overlay.json").write_text(json.dumps(
-        {"bounds": [[south, west], [north, east]], "vmin": float(vmin), "vmax": float(vmax), "units": "cm",
-         "colormap": "viridis", "crs_of_png": "EPSG:3857"}))
-    attrs["Modeled active layer (cm)"] = [None if (nodata is not None and v == nodata) or np.isnan(v) else round(float(v))
-                                          for v in vals]
-    print("alt overlay:", w, "x", h, "range", round(vmin), "-", round(vmax), "cm")
 
     attrs.to_csv(LAYERS / "station_site_attributes.csv", index=False)
     print(attrs.to_string())

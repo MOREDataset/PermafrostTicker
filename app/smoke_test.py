@@ -28,7 +28,7 @@ for window in ["7 d", "30 d", "90 d", "All"]:
         check(f"{window:5} {station}", at)
 
 at = AppTest.from_file("app.py", default_timeout=300).run()
-for layer in list(MV.LAYERS) + [MV.ALT_KEY]:
+for layer in MV.LAYERS:
     at.selectbox[1].set_value(layer).run()
     check(f"layer {layer}", at)
 raise SystemExit(1 if failures else 0)

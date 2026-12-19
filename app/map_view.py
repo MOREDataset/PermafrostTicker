@@ -43,15 +43,10 @@ LAYERS = {
         "Ecoregions (level 2)", "LEVEL_2", None, "Broad ecological regions (boreal, tundra, ...).",
         "Nowacki et al. (2001), Unified Ecoregions of Alaska, USGS OFR 2002-297 (simplified)."),
 }
-ALT_KEY = "alt_model"
-ALT_INFO = ("Modeled active-layer thickness (Dalton corridor)",
-            "Modeled late-summer thaw depth; covers the Dalton Highway corridor model domain only.",
-            "HighwayStability project, baseline v3 (precip), 1 km grid; internal model output, not field-validated.")
 PALETTE = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666",
            "#1f78b4", "#b2df8a", "#fb9a99", "#fdbf6f", "#cab2d6", "#ffff99", "#8dd3c7", "#bebada",
            "#80b1d3", "#fccde5", "#bc80bd", "#ccebc5", "#ffed6f", "#fb8072", "#b3de69", "#d9d9d9"]
 LABEL_LEFT = {"DBNF22"}
-VIRIDIS = ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"]
 
 
 def _geojson(stem):
@@ -79,13 +74,6 @@ def colours(stem):
 
 
 def legend_html(stem):
-    if stem == ALT_KEY:
-        info = json.loads((C.LAYERS_DIR / "alt_overlay.json").read_text())
-        bar = "linear-gradient(to right," + ",".join(VIRIDIS) + ")"
-        return (f"<div style='font-size:13px'><span>{info['vmin']:.0f} cm</span>"
-                f"<span style='display:inline-block;width:220px;height:12px;margin:0 8px;vertical-align:middle;"
-                f"background:{bar}'></span><span>{info['vmax']:.0f} cm</span>"
-                f" &nbsp;<span style='opacity:.7'>(2nd–98th percentile stretch)</span></div>")
     items = "".join(f"<span style='white-space:nowrap;margin-right:12px'><span style='display:inline-block;"
                     f"width:12px;height:12px;background:{col};border:1px solid #555;margin-right:4px;"
                     f"vertical-align:middle'></span>{cls}</span> "
@@ -111,10 +99,6 @@ def build_map(meta, latest_by_station, layer=None, height_zoom=6):
                                                       "color": "#555", "weight": 0.3, "fillOpacity": 0.55},
             tooltip=folium.GeoJsonTooltip(fields=[prop], aliases=[label + ":"]),
         ).add_to(m)
-    elif layer == ALT_KEY:
-        info = json.loads((C.LAYERS_DIR / "alt_overlay.json").read_text())
-        folium.raster_layers.ImageOverlay(str(C.LAYERS_DIR / "alt_overlay.png"), bounds=info["bounds"],
-                                          name=ALT_INFO[0], opacity=0.8).add_to(m)
 
     group = folium.FeatureGroup(name="Stations").add_to(m)
     for _, r in meta[meta["has_location"]].iterrows():

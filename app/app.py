@@ -106,9 +106,13 @@ def network_chart(days):
 
 with tab_over:
     n_ok = sum(latest[s]["health"] == "green" for s in C.STATIONS)
-    newest_rec = max(latest[s].get("time") for s in C.STATIONS if latest[s].get("time") is not None)
-    st.markdown(f"**{n_ok} of {len(C.STATIONS)} stations reporting normally** · newest record "
-                f"{newest_rec:%Y-%m-%d %H:%M} AKST")
+    times = [latest[s]["time"] for s in C.STATIONS if latest[s].get("time") is not None]
+    if times:
+        st.markdown(f"**{n_ok} of {len(C.STATIONS)} stations reporting normally** · newest record "
+                    f"{max(times):%Y-%m-%d %H:%M} AKST")
+    else:
+        st.warning("No station records could be read just now (gwscientific.com unreachable?). "
+                   "Try again in a few minutes.")
     st.markdown("<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px'>"
                 + "".join(ticker_card(latest[s]) for s in C.STATIONS) + "</div>", unsafe_allow_html=True)
     st.caption("Card colour bar = station colour used in every chart. Dot: 🟢 OK · 🟠 battery < "
@@ -274,11 +278,9 @@ with tab_station:
 
 # ---------------------------------------------------------------- Map layers
 with tab_layers:
-    options = list(MV.LAYERS) + [MV.ALT_KEY]
-    label_of = lambda k: MV.ALT_INFO[0] if k == MV.ALT_KEY else MV.LAYERS[k][0]
-    layer = st.selectbox("Reference layer", options, format_func=label_of,
+    layer = st.selectbox("Reference layer", list(MV.LAYERS), format_func=lambda k: MV.LAYERS[k][0],
                          help="One layer at a time. Values at each station are listed in the table below.")
-    expl, src = (MV.ALT_INFO[1], MV.ALT_INFO[2]) if layer == MV.ALT_KEY else MV.LAYERS[layer][3:5]
+    expl, src = MV.LAYERS[layer][3:5]
     st.caption(f"{expl} **Source:** {src}")
     st_folium(MV.build_map(meta, latest, layer=layer), height=560, use_container_width=True,
               returned_objects=[], key="layer_map")
@@ -289,7 +291,7 @@ with tab_layers:
     site["elev_ft"] = site["elev_ft"].map(lambda v: f"{v:,.0f}" if pd.notna(v) else "unknown")
     site = site.rename(columns={"region": "Region", "elev_ft": "Elevation (ft)"})
     st.dataframe(site.T.astype(str).replace({"nan": "–"}), width="stretch")
-    st.caption("Values are read from the original (unsimplified) polygons and raster at each station's "
+    st.caption("Values are read from the original (unsimplified) polygons at each station's "
                "coordinates. Statewide maps have 1–3 km (Jorgenson) to ~10 km (Brown) positional uncertainty, "
                "so treat them as regional context, not site measurements.")
 
