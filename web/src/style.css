@@ -289,6 +289,8 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 .net-why { grid-column: 2 / 4; font-size: 12px; color: var(--ink); }
 .net-row.prio-ok .net-why { color: var(--ink-3); }
 .net-foot { font-size: 11px; color: var(--ink-3); margin: 8px 4px 0; }
+.net-plan { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 0; padding: 8px 10px; min-height: 36px; border-radius: 8px; border: 1px solid rgba(122, 162, 255, 0.55); background: rgba(122, 162, 255, 0.12); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; }
+.net-plan:hover, .net-plan:focus-visible { background: rgba(122, 162, 255, 0.24); }
 .net-foot a { color: #a9c3ff; }
 
 /* ---------------------------------------------------------------- station bottom line in the column */
@@ -363,6 +365,8 @@ table.profile th { color: rgba(255, 255, 255, 0.7); font-weight: 500; border-bot
 [data-theme="field"] .net-row.prio-watch { border-left-color: #7a4200; } [data-theme="field"] .net-row.prio-watch .net-mark, [data-theme="field"] .net-row.prio-watch .net-level { color: #7a4200; }
 [data-theme="field"] .net-row.prio-ok { border-left-color: #005c27; } [data-theme="field"] .net-row.prio-ok .net-mark, [data-theme="field"] .net-row.prio-ok .net-level { color: #005c27; }
 [data-theme="field"] .net-row.prio-ok .net-why, [data-theme="field"] .net-foot { color: #222; }
+[data-theme="field"] .net-plan { background: #fff; color: #000; border: 2px solid #000; }
+[data-theme="field"] .net-plan:hover { background: #ffe27a; }
 [data-theme="field"] .net-foot a, [data-theme="field"] .modal-box a, [data-theme="field"] .more-link, [data-theme="field"] .source a { color: #0033a0; }
 [data-theme="field"] .prio { background: #fff; border: 2px solid #000; border-left-width: 6px; }
 [data-theme="field"] .prio.prio-act { border-left-color: #9b001c; } [data-theme="field"] .prio-act .prio-mark { color: #9b001c; }

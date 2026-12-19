@@ -27,11 +27,12 @@ export default defineConfig({
     outDir,
     emptyOutDir: true,
     chunkSizeWarningLimit: 6000,
-    // two pages: the globe (index.html) and the printable site report (site.html)
+    // three pages: the globe (index.html), the printable site report (site.html) and the field trip plan (plan.html)
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         site: fileURLToPath(new URL("./site.html", import.meta.url)),
+        plan: fileURLToPath(new URL("./plan.html", import.meta.url)),
       },
     },
   },

@@ -13,12 +13,14 @@ import { parseLocation, toMGRS } from "./lib/coords.js";
 import { initTheme, reducedMotion } from "./lib/theme.js";
 import { getDecisions } from "./lib/decisions.js";
 import { renderNetwork } from "./network.js";
+import { registerOffline } from "./lib/offline.js";
 
 const $ = (id) => document.getElementById(id);
 let dialogOpener = null; // element to refocus when a dialog closes
 const BEHIND = ["topbar", "main", "column"]; // made inert while a dialog is open
 
 initTheme($("theme-toggle"));
+registerOffline();
 // Many locked-down work computers and remote desktops have WebGL switched off. The globe then cannot
 // be drawn, but the station list, search and site reports must still work, so a failure here is caught.
 let viewer = null;
