@@ -156,6 +156,17 @@ for (const id of ["DBNF22", "DYTF20", "DBSF10"]) {
     const brief = await page.$("#brief");
     if (brief) await brief.screenshot({ path: join(OUT, `report-${id}-brief.jpg`), type: "jpeg", quality: 86 });
   }
+  if (id === "DYTF20") {
+    // where the soil sensors really sit, from heat flow (in the folded Learning section)
+    await page.$$eval("details.sec", (els) => els.forEach((d) => (d.open = true)));
+    await page.waitForTimeout(1500);
+    const dep = await page.$("#depths");
+    if (dep) {
+      await dep.scrollIntoViewIfNeeded();
+      await dep.screenshot({ path: join(OUT, `report-${id}-depths.jpg`), type: "jpeg", quality: 86 });
+      texts[`report-${id}`].depths = await text(page, "#depths");
+    }
+  }
   await page.context().close();
 }
 
@@ -166,6 +177,51 @@ for (const id of ["DBNF22", "DYTF20", "DBSF10"]) {
   await reportSettled(page, 90000);
   await shot(page, "report-point-top");
   texts["report-point"] = { brief: await text(page, "#brief"), ground: await text(page, "#ground") };
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------- field trip plan
+{
+  const page = await newPage();
+  await page.goto(`${SITE}plan.html`);
+  await page.waitForSelector(".trip-when", { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  await shot(page, "plan-top");
+  const board = await page.$("#board");
+  if (board) await board.screenshot({ path: join(OUT, "plan-board.jpg"), type: "jpeg", quality: 86 });
+  texts["plan"] = { trips: await text(page, ".trips"), table: await text(page, ".tb-table") };
+  await page.context().close();
+}
+
+// the plan on a phone, then saved for offline and opened with the network cut (the Dalton has no signal)
+{
+  const page = await newPage({ device: "Pixel 7" });
+  await page.goto(`${SITE}plan.html`);
+  await page.waitForSelector(".trip-when", { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  await shot(page, "phone-plan");
+  const board = await page.$("#board");
+  if (board) await board.screenshot({ path: join(OUT, "phone-plan-board.jpg"), type: "jpeg", quality: 86 });
+  await page.evaluate(() => navigator.serviceWorker?.ready);
+  await page.reload();
+  await page.waitForSelector("#save-offline", { timeout: 30000 }).catch(() => log("offline: no save button"));
+  await page.click("#save-offline").catch(() => {});
+  await page
+    .waitForFunction(() => /^Saved on this phone|Could not/.test(document.getElementById("offline-status")?.textContent || ""), null, { timeout: 120000 })
+    .catch(() => log("offline: the save did not finish"));
+  texts["offline"] = { saved: await text(page, "#offline-status") };
+  await page.context().setOffline(true);
+  await page.reload().catch((e) => log("offline reload:", e.message));
+  await page.waitForSelector(".trip-when", { timeout: 30000 }).catch(() => log("offline: the plan did not open"));
+  await shot(page, "phone-plan-offline");
+  texts["offline"].plan = { note: await text(page, "#offline-note"), when: await text(page, ".trip-when") };
+  await page.goto(`${SITE}site.html?station=DBNF26`).catch((e) => log("offline report:", e.message));
+  await page.waitForTimeout(8000);
+  await shot(page, "phone-report-offline");
+  texts["offline"].report = { note: await text(page, "#offline-note"), status: await text(page, "#hero-status"), vitals: await text(page, "#vitals") };
+  await page.goto(SITE).catch(() => {});
+  await page.waitForTimeout(1500);
+  texts["offline"].globe = await text(page, "body");
   await page.context().close();
 }
 
