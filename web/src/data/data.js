@@ -10,7 +10,7 @@ import { footerHtml } from "../config.js";
 import { esc, $, dmy, copy, download } from "../site/util.js";
 import { availabilityChart, cellAt, LEVELS, FULL, PER_DAY } from "../lib/availability.js";
 import { section, mdToHtml } from "../lib/minimd.js";
-import { citation, fileNames, humanDate } from "../../../worker/dataset.js";
+import { citation, count, fileNames, humanDate } from "../../../worker/dataset.js";
 
 initTheme($("theme-toggle"));
 $("rp-foot").innerHTML = footerHtml();
@@ -56,7 +56,7 @@ function render(rel, md) {
     <section class="card hero data-hero">
       <p class="kicker">Research download</p>
       <h1>Station data for research</h1>
-      <p class="hero-sub">Air temperature, relative humidity and soil temperature from ${sts.length} permafrost stations of the UND Alaska Permafrost Network along the Dalton Highway: quality-checked daily, hourly and quarter-hourly CSV files, with the methods and a suggested citation.</p>
+      <p class="hero-sub">Air temperature, relative humidity and soil temperature from ${count(sts.length).toLowerCase()} permafrost stations of the UND Alaska Permafrost Network along the Dalton Highway: quality-checked daily, hourly and quarter-hourly CSV files, with the methods and a suggested citation.</p>
       <div class="dl-main">
         <a class="primary big" href="${esc(REL(rel.zip.path))}" download="${esc(rel.zip.download_as)}">Download all (ZIP, ${size(rel.zip.bytes)})</a>
         <span class="muted">Version <span class="mono">${esc(rel.version)}</span> · built ${esc(built)} · rebuilt every hour</span>
