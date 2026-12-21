@@ -1,0 +1,9 @@
+// The refresh timer Worker (separate from the site's own Worker in ../wrangler.jsonc).
+// Deploy from this folder with `npx wrangler deploy`, or paste index.js into the dashboard (README.md).
+{
+  "name": "geotitan-refresh",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "triggers": { "crons": ["7 * * * *"] },
+  "observability": { "enabled": true }
+}
