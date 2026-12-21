@@ -56,7 +56,7 @@ nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-con
 #user-box { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--ink-2); }
 
 #banner {
-  position: absolute; top: 62px; left: 16px; background: rgba(40, 28, 8, 0.78);
+  position: absolute; top: calc(var(--top-h, 56px) + 6px); left: 16px; background: rgba(40, 28, 8, 0.78); z-index: 9;
   border: 1px solid rgba(240, 165, 58, 0.5); color: #ffe2b8; padding: 5px 6px 5px 12px; border-radius: 8px; font-size: 12.5px;
   max-width: min(640px, calc(100vw - 32px)); display: flex; align-items: center; gap: 6px;
 }
@@ -88,7 +88,7 @@ nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-con
 
 /* ---------------------------------------------------------------- data column */
 #column {
-  position: absolute; top: 64px; right: 12px; bottom: 12px; width: min(420px, calc(100vw - 24px));
+  position: absolute; top: calc(var(--top-h, 56px) + 8px); right: 12px; bottom: 12px; width: min(420px, calc(100vw - 24px));
   background: var(--glass); border: 1px solid var(--line); border-radius: 14px; display: flex;
   flex-direction: column; overflow: hidden; backdrop-filter: blur(6px);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
@@ -271,7 +271,7 @@ details.about-fold > summary:focus-visible { outline: 2px solid #7aa2ff; outline
 
 /* ---------------------------------------------------------------- network status */
 #network {
-  position: absolute; top: 102px; left: 16px; width: 300px; max-height: calc(100vh - 200px); display: flex; flex-direction: column;
+  position: absolute; top: calc(var(--top-h, 56px) + var(--banner-h, 34px) + 12px); left: 16px; width: 300px; max-height: calc(100vh - 200px); display: flex; flex-direction: column;
   background: rgba(9, 16, 32, 0.9); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
 }
 #network.collapsed { width: auto; }
@@ -345,7 +345,7 @@ details.about-fold > summary:focus-visible { outline: 2px solid #7aa2ff; outline
   .net-row, .prio, .ghost, select { border: 1px solid CanvasText; }
 }
 @media (max-width: 720px) {
-  #network { top: 112px; left: 8px; width: min(300px, calc(100vw - 16px)); max-height: 40vh; }
+  #network { left: 8px; width: min(300px, calc(100vw - 16px)); max-height: 40vh; }
   /* the open column covers the lower screen on a phone: the network list steps aside until it closes */
   body:has(#column:not([hidden])) #network { display: none; }
 }
