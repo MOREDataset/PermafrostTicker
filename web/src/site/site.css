@@ -76,7 +76,7 @@ button { cursor: pointer; }
 button.copy { background: none; border: 0; color: var(--ink-3); padding: 0 2px; font-size: 13px; }
 button.copy:hover { color: var(--ink); }
 
-.toc { position: sticky; top: 55px; z-index: 4; display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; margin: 0 0 16px; padding: 8px 0; background: linear-gradient(180deg, rgba(7, 13, 28, 0.95), rgba(7, 13, 28, 0.6)); }
+.toc { position: sticky; top: 55px; z-index: 4; display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; margin: 0 0 16px; padding: 8px 0; background: rgba(7, 13, 28, 0.97); box-shadow: 0 6px 10px -6px rgba(0, 0, 0, 0.6); }
 .toc a { font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; color: var(--ink); background: rgba(255, 255, 255, 0.04); gap: 6px; }
 .toc a[class*="c-"] { border-color: color-mix(in srgb, var(--k) 60%, transparent); }
 .toc a:hover { color: var(--ink); background: rgba(255, 255, 255, 0.12); }

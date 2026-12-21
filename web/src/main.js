@@ -59,6 +59,21 @@ function showNoGlobe() {
 const auth = await initAuth();
 renderUser();
 $("banner-close").addEventListener("click", () => ($("banner").hidden = true));
+// The top bar wraps onto two or three rows on a phone: the notice and the station list sit below whatever it measures,
+// so nothing hides under the buttons.
+function layoutTop() {
+  const root = document.documentElement.style;
+  root.setProperty("--top-h", `${Math.ceil($("topbar").getBoundingClientRect().height)}px`);
+  const b = $("banner");
+  root.setProperty("--banner-h", b.hidden ? "0px" : `${Math.ceil(b.getBoundingClientRect().height) + 6}px`);
+}
+if ("ResizeObserver" in window) {
+  const ro = new ResizeObserver(layoutTop);
+  ro.observe($("topbar"));
+  ro.observe($("banner"));
+}
+new MutationObserver(layoutTop).observe($("banner"), { attributes: true, attributeFilter: ["hidden"] });
+layoutTop();
 function renderBanner() {
   if (!auth.preview) return;
   const snap = snapshotTime();
