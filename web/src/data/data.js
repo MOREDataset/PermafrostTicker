@@ -27,6 +27,14 @@ const localDay = () => {
 };
 const span = (a, b) => (a.slice(0, 4) === b.slice(0, 4) ? `${dmy(a, { year: false })} to ${dmy(b)}` : `${dmy(a)} to ${dmy(b)}`);
 
+const LIVE = (p) => new URL(asset(`data/live/${p}`), location.href).href;
+function feedItem(file, label, use) {
+  const url = LIVE(file);
+  return `<li><div class="feed-head"><b>${esc(label)}</b> <a class="mono" href="${esc(url)}">${esc(file)}</a>
+    <button class="ghost" type="button" data-copy-url="${esc(url)}" aria-label="${esc(`Copy address of the ${label}`)}">Copy address</button></div>
+    <p>${esc(use)}</p></li>`;
+}
+
 try {
   const get = (p, as) =>
     fetch(REL(p), { cache: "no-cache" }).then((r) => {
@@ -35,6 +43,8 @@ try {
     });
   const [rel, md] = await Promise.all([get("release.json", "json"), get("README.md", "text").catch(() => "")]);
   render(rel, md);
+  // the page is drawn after the files arrive, so a link to one of its sections (data.html#live) scrolls here
+  if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
 } catch (e) {
   main.innerHTML = `<section class="card"><h1>Station data for research</h1>
     <p class="error">The data files are not available right now (${esc(e.message)}). They are rebuilt every hour, so try again later.</p></section>`;
@@ -68,7 +78,7 @@ function render(rel, md) {
         <div class="kpi"><div class="v">${pct(fullDays, dayCells)}</div><div class="k">of station-days complete</div><div class="s">${fullDays} of ${dayCells}; 80% of a day's records or more</div></div>
       </div>
       <nav class="toc" aria-label="On this page">
-        <a href="#availability">Completeness</a><a href="#stations">Stations and files</a><a href="#use">Python and MATLAB</a><a href="#methods">Methods</a><a href="#cite">How to cite</a>
+        <a href="#availability">Completeness</a><a href="#stations">Stations and files</a><a href="#use">Python and MATLAB</a><a href="#methods">Methods</a><a href="#live">Maps and alerts</a><a href="#cite">How to cite</a>
       </nav>
     </section>
 
@@ -113,6 +123,17 @@ function render(rel, md) {
       <h2 id="h-me">Methods</h2>
       ${md ? mdToHtml(section(md, "Methods")) : `<p class="muted">The methods note is in README.md inside the ZIP.</p>`}
       ${md && section(md, "Known issues") ? `<h3>Known issues</h3>${mdToHtml(section(md, "Known issues"))}` : ""}
+    </section>
+
+    <section class="card" id="live" aria-labelledby="h-live">
+      <h2 id="h-live">Live status for maps and alerts</h2>
+      <p class="lead">The same priorities as the globe's Network status, rebuilt every hour, at fixed addresses that other tools can read.</p>
+      <ul class="feeds">
+        ${feedItem("stations.geojson", "GeoJSON", "ArcGIS Online or Pro (Add layer from URL), QGIS (Add vector layer, protocol HTTP), Leaflet or Mapbox. Points in WGS84 with elevation, priority, reasons, latest air, soil and battery values and a link to each site report.")}
+        ${feedItem("stations.kml", "KML", "Google Earth (Add network link, refresh every hour) and ATAK. One pin per station, red for Act, amber for Watch, green for OK.")}
+        ${feedItem("alerts.xml", "Alerts feed (Atom)", "A new entry each time a station goes to Watch or Act, or back to OK. Paste the address into a feed reader, Outlook (RSS Feeds), or a Teams or Slack channel's RSS connector to be told without opening the site.")}
+      </ul>
+      <p class="note">Live status is provisional and is not part of the versioned download above, which is what to cite.</p>
     </section>
 
     <section class="card" id="cite" aria-labelledby="h-ci">
@@ -218,6 +239,7 @@ legend("air", "soil, 15 cm label")`;
   };
   sel.addEventListener("change", update);
   update();
+  main.querySelectorAll("[data-copy-url]").forEach((b) => b.addEventListener("click", () => copy(b.dataset.copyUrl, b)));
   main.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => copy(text[b.dataset.copy], b)));
 }
 
