@@ -16,6 +16,8 @@
 //                          worker/freeze.js, kept 6 hours in .era5-cache/)
 //   learning.json          active learning: how past outlooks verified, the fault model, questions for experts
 //   forecast_archive.json  every outlook issued (rolling 120 days), also kept in .era5-cache/
+//   stations.geojson, stations.kml  station status for GIS, ATAK and Google Earth (worker/feeds.js)
+//   alerts.xml, alerts.json  Atom feed of priority changes, and its memory between builds
 // and into dist/data/release/ the research download of the data page (worker/dataset.js): cleaned daily,
 // hourly and quarter-hourly CSV per station, stations.csv, datapackage.json, README.md (methods and
 // citation), SHA256SUMS.txt, all of it in GEOTITAN_station_data.zip, and release.json for data.html.
@@ -36,6 +38,7 @@ import { freezeOutlook, nFactor } from "../worker/freeze.js";
 import { sensorDepths } from "../worker/depth.js";
 import { assembleRelease } from "../worker/release.js";
 import { ATTRIBUTION } from "../web/src/config.js";
+import * as F from "../worker/feeds.js";
 
 const out = new URL("../dist/data/live/", import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -401,4 +404,31 @@ try {
   console.log(`Data release ${release.version}: ${files.length} files, ZIP ${(archive.length / 1e6).toFixed(2)} MB, ${release.masked} masked fault${release.masked === 1 ? "" : "s"}`);
 } catch (e) {
   console.warn(`Data release failed: ${e.stack || e.message}`);
+}
+
+// ---------------------------------------------------------------- status for other tools (worker/feeds.js)
+// stations.geojson / stations.kml for GIS, ATAK and Google Earth; alerts.xml, an Atom feed of priority changes.
+// The feed remembers the last build's levels in alerts.json: from the published site (what readers last saw),
+// else from the cache.
+try {
+  const rows = F.statusRows({ stations, live, decisions, siteUrl: SITE_URL });
+  writeFileSync(new URL("stations.geojson", out), JSON.stringify(F.stationsGeoJSON({ rows, written, siteUrl: SITE_URL })));
+  writeFileSync(new URL("stations.kml", out), F.stationsKml({ rows, written, siteUrl: SITE_URL }));
+  const alertsCache = new URL("alerts.json", CACHE);
+  let previous = null;
+  try {
+    const r = await fetch(`${SITE_URL}data/live/alerts.json`, { signal: AbortSignal.timeout(20_000) });
+    if (r.ok) previous = await r.json();
+  } catch (e) {
+    console.warn(`Alerts: last build's state not on the site (${e.message})`);
+  }
+  previous ||= readJson(alertsCache);
+  const alerts = F.updateAlerts({ rows, previous, written, siteUrl: SITE_URL });
+  writeFileSync(new URL("alerts.json", out), JSON.stringify(alerts));
+  writeFileSync(alertsCache, JSON.stringify(alerts));
+  writeFileSync(new URL("alerts.xml", out), F.alertsAtom({ alerts, siteUrl: SITE_URL }));
+  const fresh = alerts.entries.filter((e) => e.time === written);
+  console.log(`Feeds: GeoJSON + KML for ${rows.length} stations; alerts ${previous ? "compared with the last build" : "started"}, ${fresh.length} new: ${fresh.map((e) => e.title).join(" | ") || "no change"}`);
+} catch (e) {
+  console.warn(`Feeds failed: ${e.stack || e.message}`);
 }

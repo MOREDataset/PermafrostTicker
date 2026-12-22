@@ -65,3 +65,13 @@ details.bib pre { margin-top: 6px; }
   .dl-main .primary, .data-hero .toc, #use { display: none !important; }
   pre.code { background: #fafafa; color: #111; }
 }
+
+/* ---- live status for maps and alerts */
+.feeds { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.feeds li { background: var(--block, rgba(255, 255, 255, 0.04)); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.feeds .feed-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.feeds .feed-head .ghost { margin-left: auto; }
+.feeds p { margin: 6px 0 0; font-size: 13.5px; color: var(--ink-2); }
+[data-theme="field"] .feeds li { background: #fff; border: 2px solid #000; }
+.data-page .card[id] { scroll-margin-top: 76px; }
+@media (max-width: 820px) { .data-page .card[id] { scroll-margin-top: 110px; } }
