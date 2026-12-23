@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { snowDepth, readProfile, networkPrior, learnedFrom, installWindow } from "../worker/thawwindow.js";
+import { snowDepth, readProfile, networkPrior, learnedFrom, installWindow, wquantile, senTrend, simulate, summarise } from "../worker/thawwindow.js";
 
 // a synthetic interior-Alaska climate: mean −5 °C, ±18 °C seasonal swing peaking mid-July, snow in winter
 function climate(years = 6, mean = -5, amp = 18) {
@@ -66,4 +66,29 @@ test("install window: thaw peaks after midsummer, a window exists for 30 cm, a c
   assert.ok(cold.max_thaw_cm.p50 < warm.max_thaw_cm.p50);
   const deep = installWindow(climate(6, -10, 16), { lat: 66, depth_cm: 150, members: 4, years: 3 });
   assert.equal(deep.verdict, "too_deep");
+});
+
+test("weighted quantile and Theil–Sen / Mann–Kendall trend", () => {
+  assert.equal(wquantile([1, 2, 3], [1, 1, 1], 0.5), 2);
+  assert.ok(wquantile([1, 2, 3], [0, 0, 1], 0.5) === 3);
+  const xs = Array.from({ length: 20 }, (_, i) => 2006 + i);
+  const t = senTrend(xs, xs.map((x, i) => 0.5 * (x - 2006) + (i % 3) - 1));
+  assert.ok(Math.abs(t.slope - 0.5) < 0.1 && t.p < 0.001);
+  const flat = senTrend(xs, xs.map((_, i) => [3, 1, 4, 1, 5, 9, 2, 6, 5, 3][i % 10]));
+  assert.ok(flat.p > 0.1);
+});
+
+test("a probe reading pulls the ensemble towards the column it matches", { timeout: 60000 }, () => {
+  const sim = simulate(climate(), { lat: 66, members: 8, years: 3 });
+  const y = sim.runs[0].year + 1;
+  const si = sim.seasonDates.indexOf("08-01");
+  const thaws = sim.cols.map((_, c) => sim.runs.find((s) => s.col === c && s.year === y).thaw[si]);
+  const deepest = thaws.indexOf(Math.max(...thaws));
+  const before = summarise(sim, { depth_cm: 30 });
+  const after = summarise(sim, { depth_cm: 30, probes: [{ date: `${y}-08-01`, cm: thaws[deepest], sd: 2 }] });
+  assert.ok(after.probes.readings[0].used);
+  assert.ok(after.max_thaw_cm.p50 >= before.max_thaw_cm.p50);
+  assert.ok(after.probes.effective_columns < 8);
+  const outside = summarise(sim, { depth_cm: 30, probes: [{ date: "1990-08-01", cm: 50 }] });
+  assert.equal(outside.probes.readings[0].used, false);
 });

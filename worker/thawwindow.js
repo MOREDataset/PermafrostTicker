@@ -40,7 +40,7 @@ export const WINDOW = {
   season_from: "05-01",
   season_to: "11-30",
   years: 20,
-  members: 24,
+  members: 32,
   p_good: 0.8,
 };
 export const SNOW = { ddf_mm_per_cd: 4, density_kg_m3: 200, mm_per_cm_snowfall: 1 / 0.7 };
@@ -186,21 +186,63 @@ export function readProfile(T, hard = WINDOW.hard_c) {
 }
 
 // ---------------------------------------------------------------- the outlook
+/** Weighted quantile of values v with weights w (any positive scale). */
+export function wquantile(v, w, p) {
+  const idx = v.map((_, i) => i).filter((i) => finite(v[i]) && w[i] > 0).sort((a, b) => v[a] - v[b]);
+  if (!idx.length) return null;
+  const tot = idx.reduce((s, i) => s + w[i], 0);
+  let acc = 0;
+  for (let k = 0; k < idx.length; k++) {
+    const i = idx[k];
+    const mid = (acc + w[i] / 2) / tot; // midpoint rule, so equal weights give the usual quantile ends
+    if (mid >= p) {
+      if (k === 0) return v[i];
+      const j = idx[k - 1];
+      const prev = (acc - w[j] / 2) / tot;
+      return v[j] + ((v[i] - v[j]) * (p - prev)) / (mid - prev || 1);
+    }
+    acc += w[i];
+  }
+  return v[idx.at(-1)];
+}
+
 /**
- * @param {{time:string[], t:number[], s:number[]}} era5  daily ERA5 air temperature (°C) and snowfall (cm)
- * @param {object} o  lat, depth_cm (target depth of the deepest sensor), prior (networkPrior), and
- *   optionally members, years, crust_cm, margin_cm, seed, onSeason(progress) for a progress bar
+ * Theil–Sen slope (per year) and the Mann–Kendall trend test (normal approximation, no tie correction)
+ * for a short annual series: a trend robust to outliers, with a two-sided p-value.
  */
-export function installWindow(era5, o = {}) {
-  const t0 = Date.now();
+export function senTrend(xs, ys) {
+  const pts = xs.map((x, i) => [x, ys[i]]).filter(([x, y]) => finite(x) && finite(y));
+  const n = pts.length;
+  if (n < 8) return null;
+  const slopes = [];
+  let S = 0;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) {
+      const dx = pts[j][0] - pts[i][0];
+      if (dx) slopes.push((pts[j][1] - pts[i][1]) / dx);
+      S += Math.sign(pts[j][1] - pts[i][1]);
+    }
+  slopes.sort((a, b) => a - b);
+  const varS = (n * (n - 1) * (2 * n + 5)) / 18;
+  const z = S > 0 ? (S - 1) / Math.sqrt(varS) : S < 0 ? (S + 1) / Math.sqrt(varS) : 0;
+  // two-sided p from the normal distribution (Abramowitz–Stegun 7.1.26 for erf)
+  const t = 1 / (1 + 0.3275911 * (Math.abs(z) / Math.SQRT2));
+  const erf = 1 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * Math.exp(-(z * z) / 2);
+  return { slope: quantile(slopes, 0.5), p: 1 - erf, n };
+}
+
+/**
+ * Run the soil columns through the last W.years complete seasons (and the season under way, if any)
+ * and keep, per column and season, the daily thaw depth, the bottom of the soft layer, the frozen
+ * crust and the snow. Slow part (about 10 s for 32 columns); summarise() then answers any target depth
+ * or probe reading at once.
+ */
+export function simulate(era5, o = {}) {
   const W = { ...WINDOW, ...o };
-  const depth = o.depth_cm ?? 50;
-  const need = depth + W.margin_cm;
   const dates = era5.time;
   const tAir = era5.t;
   const snow = snowDepth(tAir, era5.s || []);
   const idx = new Map(dates.map((d, i) => [d, i]));
-  // seasons whose window end is in the record, most recent W.years
   const lastYear = Number(dates.at(-1).slice(0, 4)) - (dates.at(-1).slice(5) < W.season_to ? 1 : 0);
   const firstData = Number(dates[0].slice(0, 4));
   const firstYear = Math.max(firstData + 2, lastYear - W.years + 1);
@@ -209,14 +251,10 @@ export function installWindow(era5, o = {}) {
   const seasonDates = Array.from({ length: nSeason }, (_, k) => addDays(`2001-${W.season_from}`, k).slice(5));
   const prior = o.prior || networkPrior([], o.lat);
   const cols = drawColumns(prior, o.members ?? W.members, o.seed ?? 7);
-  const startYmd = `${firstYear - 2}-01-01`;
-  const endYmd = `${lastYear}-${W.season_to}`;
-  let k0 = idx.get(startYmd) ?? 0;
-  const k1 = idx.get(endYmd);
-  const runs = []; // one per column and season
-  const diggableCount = new Float64Array(nSeason);
-  const crustCount = new Float64Array(nSeason);
-  const thawSum = [];
+  const k0 = idx.get(`${firstYear - 2}-01-01`) ?? 0;
+  const k1 = dates.length - 1; // on to the end of the record: the season under way is kept for probe readings
+  const runs = [];
+  const partial = [];
   for (let c = 0; c < cols.length; c++) {
     const p = cols[c];
     let T = new Float64Array(COL.n).fill(p.T_b);
@@ -228,67 +266,105 @@ export function installWindow(era5, o = {}) {
       lastT = Ta;
       const h = snow[k];
       const Teff = Ta > 0 ? (h < 0.02 ? p.n_t * Ta : Ta) : p.n_f * Ta;
-      T = step(COL, T, Teff, (p.R_mat + p.a * Math.max(0, h)) || 0.05, DAY_MS / 1000, p);
+      T = step(COL, T, Teff, p.R_mat + p.a * Math.max(0, h), DAY_MS / 1000, p);
       const year = Number(ymd.slice(0, 4));
       if (year < firstYear) continue;
       const md = ymd.slice(5);
-      if (md === W.season_from) season = { year, col: c, thaw: new Float32Array(nSeason), dig: new Uint8Array(nSeason), crust: new Float32Array(nSeason), snow: new Float32Array(nSeason) };
+      if (md === W.season_from) season = { year, col: c, thaw: new Float32Array(nSeason), soft: new Float32Array(nSeason), crust: new Float32Array(nSeason), snow: new Float32Array(nSeason), days: 0 };
       if (!season || md < W.season_from || md > W.season_to) continue;
       const si = seasonDates.indexOf(md);
-      if (si < 0) continue; // 29 February cannot fall in May to November, kept for safety
+      if (si < 0) continue;
       const pr = readProfile(T, W.hard_c);
       season.thaw[si] = pr.thaw;
+      season.soft[si] = pr.crust <= W.crust_cm ? pr.soft : 0; // soft depth a crew can reach (0 under a thick crust)
       season.crust[si] = pr.crust;
       season.snow[si] = h * 100;
-      season.dig[si] = pr.crust <= W.crust_cm && pr.soft >= need ? 1 : 0;
+      season.days = si + 1;
       if (md === W.season_to) {
-        runs.push(season);
+        if (year <= lastYear) runs.push(season);
         season = null;
       }
     }
+    if (season) partial.push(season);
     if (o.onColumn) o.onColumn((c + 1) / cols.length);
   }
   if (!runs.length) return { skipped: "the model did not complete a season" };
-  for (const s of runs) for (let i = 0; i < nSeason; i++) {
-    diggableCount[i] += s.dig[i];
-    crustCount[i] += s.crust[i] > W.crust_cm ? 1 : 0;
+  return { seasonDates, runs, partial, cols, firstYear, lastYear, prior: { source: prior.source, stations: prior.stations || [] }, rules: { hard_c: W.hard_c, crust_cm: W.crust_cm } };
+}
+
+/**
+ * Column weights from thaw-probe readings (Bayesian importance weights). Each reading {date, cm, sd}
+ * must fall in a simulated season (one of the last W.years, or the one under way); its likelihood under
+ * a column is Gaussian around that column's thaw depth that day, with the probe's own error and a model
+ * error of `model_sd_cm` added in quadrature. Returns the normalised weights, the effective number of
+ * columns and the readings used.
+ */
+export function probeWeights(sim, probes = [], model_sd_cm = 10) {
+  const n = sim.cols.length;
+  const logw = new Float64Array(n);
+  const used = [];
+  for (const pr of probes) {
+    const y = Number(pr.date.slice(0, 4));
+    const si = sim.seasonDates.indexOf(pr.date.slice(5));
+    const pool = [...sim.runs, ...sim.partial].filter((s) => s.year === y);
+    if (si < 0 || pool.length < n || pool.some((s) => si >= s.days)) {
+      used.push({ ...pr, used: false, why: si < 0 ? "outside May to November" : "outside the simulated seasons" });
+      continue;
+    }
+    const sd = Math.hypot(pr.sd ?? 5, model_sd_cm);
+    for (const s of pool) logw[s.col] += -0.5 * ((s.thaw[si] - pr.cm) / sd) ** 2;
+    const model = quantile(pool.map((s) => s.thaw[si]).sort((a, b) => a - b), 0.5);
+    used.push({ ...pr, used: true, model_median_cm: r(model, 0) });
   }
-  const N = runs.length;
-  const pDig = Array.from(diggableCount, (v) => v / N);
-  const pCrust = Array.from(crustCount, (v) => v / N);
-  // thaw depth percentiles per day
+  const m = Math.max(...logw);
+  const w = Array.from(logw, (v) => Math.exp(v - m));
+  const tot = w.reduce((a, b) => a + b, 0);
+  const wn = w.map((v) => v / tot);
+  return { w: wn, ess: r(1 / wn.reduce((a, b) => a + b * b, 0), 1), probes: used };
+}
+
+/** Summarise a simulation for one target depth, optionally weighted by probe readings. */
+export function summarise(sim, o = {}) {
+  const W = { ...WINDOW, ...o };
+  const depth = o.depth_cm ?? 50;
+  const need = depth + W.margin_cm;
+  const { seasonDates, runs } = sim;
+  const nSeason = seasonDates.length;
+  const pw = o.probes?.length ? probeWeights(sim, o.probes, o.model_sd_cm) : null;
+  const colW = pw ? pw.w : sim.cols.map(() => 1 / sim.cols.length);
+  const years = new Set(runs.map((s) => s.year)).size;
+  const rw = runs.map((s) => colW[s.col] / years); // weight of each column-season (sums to 1)
+  const pDig = seasonDates.map((_, i) => runs.reduce((a, s, j) => a + (s.soft[i] >= need ? rw[j] : 0), 0));
+  const pCrust = seasonDates.map((_, i) => runs.reduce((a, s, j) => a + (s.crust[i] > W.crust_cm ? rw[j] : 0), 0));
   const thawBand = seasonDates.map((_, i) => {
-    const v = runs.map((s) => s.thaw[i]).sort((a, b) => a - b);
-    return [quantile(v, 0.1), quantile(v, 0.5), quantile(v, 0.9)].map((x) => r(x, 0));
+    const v = runs.map((s) => s.thaw[i]);
+    return [0.1, 0.5, 0.9].map((p) => r(wquantile(v, rw, p), 0));
   });
-  // each column-season: deepest thaw, its date, first and last diggable days
   const per = runs.map((s) => {
     let max = 0;
     for (let i = 0; i < nSeason; i++) max = Math.max(max, s.thaw[i]);
     let at = 0;
     while (at < nSeason - 1 && s.thaw[at] < max - W.plateau_cm) at++;
-    const first = s.dig.indexOf(1);
+    let first = -1;
     let last = -1;
-    for (let i = nSeason - 1; i >= 0; i--) if (s.dig[i]) { last = i; break; }
-    // crust: first day after the deepest thaw with a crust over the limit
+    for (let i = 0; i < nSeason; i++) if (s.soft[i] >= need) { if (first < 0) first = i; last = i; }
     let crustAt = -1;
     for (let i = at; i < nSeason; i++) if (s.crust[i] > W.crust_cm) { crustAt = i; break; }
-    const deepest = s.thaw.indexOf(max);
-    return { year: s.year, col: s.col, alt: max, at, deepest, first, last, crustAt };
+    return { year: s.year, col: s.col, alt: max, at, deepest: s.thaw.indexOf(max), first, last, crustAt };
   });
-  const q = (arr, p) => (arr.length ? quantile([...arr].sort((a, b) => a - b), p) : null);
   const dayOf = (i) => (i == null || i < 0 ? null : seasonDates[Math.round(i)]);
-  const band = (arr) => ({ p10: q(arr, 0.1), p50: q(arr, 0.5), p90: q(arr, 0.9) });
-  const altB = band(per.map((x) => x.alt));
-  const atB = band(per.map((x) => x.at));
-  const deepB = band(per.map((x) => x.deepest));
-  const reach = per.filter((x) => x.first >= 0);
-  const pReach = reach.length / N;
-  const firstB = band(reach.map((x) => x.first));
-  const lastB = band(reach.map((x) => x.last));
-  const crustB = band(per.filter((x) => x.crustAt >= 0).map((x) => x.crustAt));
+  const band = (sel, f) => {
+    const xs = per.map((x, j) => (sel(x) ? f(x) : null));
+    return { p10: wquantile(xs, rw, 0.1), p50: wquantile(xs, rw, 0.5), p90: wquantile(xs, rw, 0.9) };
+  };
+  const all = () => true;
+  const altB = band(all, (x) => x.alt);
+  const atB = band(all, (x) => x.at);
+  const deepB = band(all, (x) => x.deepest);
+  const pReach = per.reduce((a, x, j) => a + (x.first >= 0 ? rw[j] : 0), 0);
+  const crustB = band((x) => x.crustAt >= 0, (x) => x.crustAt);
+  const lastB = band((x) => x.first >= 0, (x) => x.last);
 
-  // recommended window: the run of days with P(diggable) ≥ p_good around the best day
   let best = atB.p50 == null ? null : Math.round(atB.p50);
   let win = null;
   const good = (i) => pDig[i] >= W.p_good;
@@ -300,8 +376,7 @@ export function installWindow(era5, o = {}) {
     return [a, b];
   };
   if (best != null && good(best)) win = span(best);
-  else {
-    // the best day is not reliably diggable: take the good run nearest to it, else the day of highest chance
+  else if (best != null) {
     let nearest = -1;
     for (let d = 0; d < nSeason && nearest < 0; d++) {
       if (best - d >= 0 && good(best - d)) nearest = best - d;
@@ -314,43 +389,54 @@ export function installWindow(era5, o = {}) {
   }
   const pMax = Math.max(...pDig);
   const iMax = pDig.indexOf(pMax);
-  // snow on the ground (model, > 10 cm) and the deepest thaw on the best day
-  const snowChance = (i) => runs.filter((s) => s.snow[i] > 10).length / N;
-  const verdict = !win
-    ? pReach < 0.5
-      ? "too_deep"
-      : "no_reliable_window"
-    : "window";
+  const snowChance = (i) => runs.reduce((a, s, j) => a + (s.snow[i] > 10 ? rw[j] : 0), 0);
+  // per-year medians across the (weighted) columns, and their trend over the seasons
+  const yrs = [...new Set(per.map((x) => x.year))].sort();
+  const byYear = yrs.map((y) => {
+    const ix = per.map((x, j) => (x.year === y ? j : -1)).filter((j) => j >= 0);
+    const ww = ix.map((j) => rw[j]);
+    return { year: y, max_thaw_cm: r(wquantile(ix.map((j) => per[j].alt), ww, 0.5), 0), at: wquantile(ix.map((j) => per[j].at), ww, 0.5), crust: wquantile(ix.map((j) => (per[j].crustAt >= 0 ? per[j].crustAt : null)), ww, 0.5) };
+  });
+  const tr = (k) => {
+    const t = senTrend(byYear.map((b) => b.year), byYear.map((b) => b[k]));
+    return t ? { per_decade: r(t.slope * 10, 1), p: r(t.p, 3), seasons: t.n } : null;
+  };
+  // the deepest reliable sensor: thaw reached in 4 seasons out of 5, less the pit margin
+  const alt20 = wquantile(per.map((x) => x.alt), rw, 0.2);
   return {
-    model: "installwindow-1",
+    model: "installwindow-2",
     computed: new Date().toISOString(),
     target_depth_cm: depth,
     rules: { hard_c: W.hard_c, crust_cm: W.crust_cm, margin_cm: W.margin_cm, p_good: W.p_good },
-    seasons: { first: firstYear, last: lastYear },
-    members: cols.length,
-    runs: N,
-    prior_source: prior.source,
-    prior_stations: prior.stations || [],
-    verdict,
+    seasons: { first: sim.firstYear, last: sim.lastYear },
+    members: sim.cols.length,
+    runs: runs.length,
+    prior_source: sim.prior.source,
+    prior_stations: sim.prior.stations,
+    probes: pw ? { readings: pw.probes, effective_columns: pw.ess } : null,
+    verdict: !win ? (pReach < 0.5 ? "too_deep" : "no_reliable_window") : "window",
     p_reach_depth: r(pReach, 2),
-    // the deepest sensor that can go into soft ground in 4 seasons out of 5 (thaw reached in 80%, less the pit margin)
-    reach80_cm: Math.max(0, Math.floor((q(per.map((x) => x.alt), 0.2) - W.margin_cm) / 5) * 5),
+    reach80_cm: Math.max(0, Math.floor((alt20 - W.margin_cm) / 5) * 5),
     max_thaw_cm: { p10: r(altB.p10, 0), p50: r(altB.p50, 0), p90: r(altB.p90, 0) },
     max_thaw_date: { p10: dayOf(atB.p10), p50: dayOf(atB.p50), p90: dayOf(atB.p90) },
     deepest_date: { p10: dayOf(deepB.p10), p50: dayOf(deepB.p50), p90: dayOf(deepB.p90) },
-    first_diggable: { p10: dayOf(firstB.p10), p50: dayOf(firstB.p50), p90: dayOf(firstB.p90) },
     last_diggable: { p10: dayOf(lastB.p10), p50: dayOf(lastB.p50), p90: dayOf(lastB.p90) },
     crust_date: { p10: dayOf(crustB.p10), p50: dayOf(crustB.p50), p90: dayOf(crustB.p90) },
     window: win ? { from: seasonDates[win[0]], to: seasonDates[win[1]], days: win[1] - win[0] + 1 } : null,
     best_day: best != null && win ? { date: seasonDates[best], p_diggable: r(pDig[best], 2), thaw_cm: thawBand[best], snow_chance: r(snowChance(best), 2) } : null,
     best_chance: { date: seasonDates[iMax], p: r(pMax, 2) },
+    trend: { max_thaw_date_days: tr("at"), max_thaw_cm: tr("max_thaw_cm"), crust_date_days: tr("crust") },
     daily: { date: seasonDates, p_diggable: pDig.map((v) => r(v, 3)), p_crust: pCrust.map((v) => r(v, 3)), thaw_cm: thawBand },
-    by_year: [...new Set(per.map((x) => x.year))].map((y) => {
-      const xs = per.filter((x) => x.year === y);
-      return { year: y, max_thaw_cm: r(q(xs.map((x) => x.alt), 0.5), 0), max_thaw_date: dayOf(q(xs.map((x) => x.at), 0.5)) };
-    }),
-    run_ms: Date.now() - t0,
+    by_year: byYear.map((b) => ({ year: b.year, max_thaw_cm: b.max_thaw_cm, max_thaw_date: dayOf(b.at), crust_date: dayOf(b.crust) })),
   };
+}
+
+/** Simulation and summary in one call (tests, scripts). */
+export function installWindow(era5, o = {}) {
+  const t0 = Date.now();
+  const sim = simulate(era5, o);
+  if (sim.skipped) return sim;
+  return { ...summarise(sim, o), run_ms: Date.now() - t0 };
 }
 
 /**
