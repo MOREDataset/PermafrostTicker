@@ -11,7 +11,7 @@
 // run with the prior pooled from the OTHER stations (leave one out), as for a place with no station.
 import fs from "fs";
 import path from "path";
-import { hindcast, networkPrior, learnedFrom, NOT_REPRESENTATIVE } from "../worker/thawwindow.js";
+import { hindcast, networkPrior, learnedFrom, NOT_REPRESENTATIVE, simulate, summarise } from "../worker/thawwindow.js";
 
 const S = process.argv[2];
 if (!S) throw new Error("give the snapshot folder (snap/ of the data-snapshot branch)");
@@ -67,6 +67,30 @@ for (const id of ["DYTF20", "DBSF10", "DBSF27", "DBNF23"]) {
     autumn.push({ station: id, depth_cm: depth, observed_curtain: oC, model_curtain: mC, curtain_error_days: days(oC, mC), observed_hard_frozen: oF, model_hard_frozen: mF, frozen_error_days: oF ? days(oF, mF) : null });
   }
 }
+// (3) Twin experiment for the probe update: a column the ensemble has never seen (other seed) plays the
+// true ground; one thaw-probe reading on 1 August of a past season (true thaw + 5 cm noise) reweights the
+// ensemble. Scored on the true column's deepest thaw over all seasons and its date: error of the median
+// and whether the 10–90% range holds it, before and after the reading.
+const twin = [];
+for (const id of ["DYTF20", "DBSF10", "DBNF23"]) {
+  const e = read(`live/${id}_era5.json`);
+  const prior = networkPrior(learnedFrom(dec.stations, [id]), e.lat);
+  const sim = simulate(e, { lat: e.lat, prior, members: 48, seed: 7 });
+  const truths = simulate(e, { lat: e.lat, prior, members: 12, seed: 99 });
+  let k = 0;
+  for (const tc of truths.cols.keys()) {
+    const tr = truths.runs.filter((s) => s.col === tc);
+    const altT = tr.map((s) => Math.max(...s.thaw));
+    const trueAlt = median(altT);
+    const year = tr.at(-2 - (k++ % 5)).year; // a probe in one of the last few seasons
+    const si = sim.seasonDates.indexOf("08-01");
+    const probeCm = tr.find((s) => s.year === year).thaw[si] + 5 * Math.sin(17 * (k + tc)); // deterministic noise within ±5 cm
+    const before = summarise(sim, { depth_cm: 50 });
+    const after = summarise(sim, { depth_cm: 50, probes: [{ date: `${year}-08-01`, cm: probeCm, sd: 5 }] });
+    const score = (r) => ({ err: Math.abs(r.max_thaw_cm.p50 - trueAlt), width: r.max_thaw_cm.p90 - r.max_thaw_cm.p10 });
+    twin.push({ station: id, truth_alt_cm: Math.round(trueAlt), before: score(before), after: score(after), ess: after.probes.effective_columns });
+  }
+}
 const surf = autumn.filter((a) => a.depth_cm === 0 && a.frozen_error_days != null && a.station !== "DBSF27");
 const out = {
   model: "installwindow-1",
@@ -82,9 +106,19 @@ const out = {
     surface_hard_freeze_median_error_days: median(surf.map((a) => a.frozen_error_days)),
     surface_hard_freeze_events: surf.length,
   },
+  probe_twin: {
+    method: "Perfect-model twin experiment (the true soil is drawn from the same model, so real-world gains will be smaller): 12 unseen columns per station (DYTF20, DBSF10, DBNF23) as the true ground; one probe reading on 1 August (±5 cm); 48-column ensemble reweighted.",
+    cases: twin.length,
+    median_error_before_cm: Math.round(median(twin.map((t) => t.before.err))),
+    median_error_after_cm: Math.round(median(twin.map((t) => t.after.err))),
+    median_width_before_cm: Math.round(median(twin.map((t) => t.before.width))),
+    median_width_after_cm: Math.round(median(twin.map((t) => t.after.width))),
+    median_effective_columns: Math.round(median(twin.map((t) => t.ess))),
+  },
   not_checkable_yet: "The date of deepest thaw: no station record holds a whole thaw season until autumn 2027.",
 };
 const file = new URL("../web/public/data/installwindow_validation.json", import.meta.url);
 fs.writeFileSync(file, JSON.stringify(out, null, 1) + "\n");
 console.log(JSON.stringify(out.summary), "\n", thawDay.map((t) => `${t.station} ${t.date}: ${t.observed}, model ${t.model_thaw_cm} cm`).join("\n "));
 console.table(autumn);
+console.log(JSON.stringify(out.probe_twin));
