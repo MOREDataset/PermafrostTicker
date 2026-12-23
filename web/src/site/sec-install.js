@@ -71,11 +71,13 @@ export async function installSection(root, ctx, climateP) {
     briefSkip("install");
     return;
   }
-  const [dec, val] = await Promise.all([getDecisions().catch(() => null), fetch(asset("data/installwindow_validation.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
+  const [dec, val, tk] = await Promise.all([getDecisions().catch(() => null), fetch(asset("data/installwindow_validation.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null), fetch(asset("data/toolik_validation.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
+  if (val && tk) val.toolik = tk;
   const all = learnedFrom(dec?.stations || {});
   const own = st ? all.filter((l) => l.id === st.id) : [];
   const prior = networkPrior(own.length ? own : all, lat);
   addSource({ id: "calm", name: "Circumpolar Active Layer Monitoring (CALM) protocol", what: "Thaw probing: once a summer, at the latest date before freeze-up", url: "https://www2.gwu.edu/~calm/research/active_layer.html" });
+  addSource({ id: "calm-toolik", name: "CALM grid U12A, Toolik Lake (1 km × 1 km, about 100 probe nodes), 1995–2025", what: "31 summers of measured thaw depth used to test the install window", url: "https://www2.gwu.edu/~calm/data/north.html" });
   addSource({ id: "cao2020", name: "Cao, Gruber, Zheng and Li (2020), The ERA5-Land soil temperature bias in permafrost regions, The Cryosphere 14", what: "Why the install window does not use ERA5-Land soil temperature", doi: "10.5194/tc-14-2581-2020" });
 
   box.innerHTML = `<p class="iw-why muted small">Best near the deepest thaw: deepest pit, least digging, and the sensors catch the first freeze-back.</p>
@@ -158,6 +160,11 @@ function details(res, val) {
   const cm = (v) => `${v} cm`;
   const S = val?.summary || {};
   const T = val?.probe_twin;
+  const K = val?.toolik;
+  const Ka = K?.as_run_anywhere?.end_of_season;
+  const Kc = K?.leave_one_year_out?.calibrated_with_model_error?.end_of_season;
+  const Kclim = K?.leave_one_year_out?.climatology?.end_of_season;
+  const Kearly = K?.leave_one_year_out?.calibrated_model?.early_season;
   const tr = (t, u) => (t ? `${t.per_decade > 0 ? "+" : ""}${t.per_decade} ${u}/decade (p = ${t.p})` : "–");
   return `${timeChart({
     title: `Chance the ground can be dug to ${need} cm`,
@@ -188,7 +195,8 @@ function details(res, val) {
   <h4 class="sub">Method and checks</h4>
   <ul class="iw-notes">
     <li>Heat flow with freezing in a 5 m column: ${res.members} soil columns × ${res.seasons.last - res.seasons.first + 1} ERA5 seasons, snow from ERA5 snowfall. ERA5-Land soil not used (it doubles shallow thaw; Cao et al. 2020).</li>
-    <li>Diggable = crust ≤ ${res.rules.crust_cm} cm and nothing below ${res.rules.hard_c} °C down to ${need} cm. A probe reading re-weights the soil columns (Bayesian importance weights, model error 10 cm). Trend: Theil–Sen slope, Mann–Kendall p.</li>
+    <li>Diggable = crust ≤ ${res.rules.crust_cm} cm and nothing below ${res.rules.hard_c} °C down to ${need} cm. A probe reading re-weights the soil columns (Bayesian importance weights, 10 cm allowed between one spot and the model). Trend: Theil–Sen slope, Mann–Kendall p.</li>
+    ${Ka ? `<li>Real-world test, Toolik CALM grid (${K.seasons} summers, ${K.surveys} surveys): with no local data, the mid-August thaw was off by ${Ka.mae_cm} cm on average (bias ${Ka.bias_cm} cm). Re-weighted on the other years, the summer's progress was within ${Kearly?.mae_cm} cm (r = ${Kearly?.corr}), but no year was forecast better than the long-term average (${Kclim?.mae_cm} cm): weather between years, not the soil, sets that miss. So every range carries a ${Kc?.error_cm} cm model error (10–90% range then held ${Kc?.cover_10_90}% of years).</li><li>Thaw differs from spot to spot: across the Toolik grid, the middle 80% of spots span ${K.observed.spread_across_grid_10_90_cm_median} cm in mid-August. Probe where you will dig.</li>` : ""}
     ${T ? `<li>Perfect-model test (${T.cases} hidden soils drawn from the same model, so real gains are smaller): one 1 Aug probe reading cut the thaw-depth error from ${T.median_error_before_cm} to ${T.median_error_after_cm} cm and the 10–90% range from ${T.median_width_before_cm} to ${T.median_width_after_cm} cm.</li>` : ""}
     ${S.curtain_median_abs_error_days != null ? `<li>2026 stations, run as if unmeasured: autumn cooling to 0 °C within ${S.curtain_median_abs_error_days} days (median); surface hard freeze ${Math.abs(S.surface_hard_freeze_median_error_days)} days early, so the window's end is conservative. The deepest-thaw date can be checked from autumn 2027.</li>` : ""}
   </ul>`;

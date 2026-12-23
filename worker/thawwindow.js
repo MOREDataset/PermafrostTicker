@@ -43,6 +43,33 @@ export const WINDOW = {
   members: 32,
   p_good: 0.8,
 };
+/**
+ * Error of the model itself, beyond what the soil columns span (cm, 1 sd). Measured against 31 summers of
+ * the Toolik CALM grid (scripts/validate-toolik.mjs): the grid-mean thaw at the mid-August survey is
+ * missed by 5.9 cm RMSE whether or not the columns are calibrated, because year-to-year weather and the
+ * model's own physics, not the soil, set most of that miss. Each column is spread by this much before
+ * chances and ranges are read off, so a range narrowed by probe readings stays honest.
+ */
+export const ERROR_CM = 6;
+const DRESS = [-1.2816, -0.5244, 0, 0.5244, 1.2816]; // five equal-weight points of a normal distribution
+const phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
+function erf(x) {
+  // Abramowitz and Stegun 7.1.26 (error below 1.5e-7)
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return x >= 0 ? y : -y;
+}
+/** Weighted quantile of values each dressed with the model error. */
+function dressedQ(v, w, p, sd) {
+  const xs = [];
+  const ws = [];
+  v.forEach((x, j) => {
+    if (x == null || !Number.isFinite(x)) return;
+    for (const z of DRESS) { xs.push(x + z * sd); ws.push(w[j] / DRESS.length); }
+  });
+  return wquantile(xs, ws, p);
+}
+
 export const SNOW = { ddf_mm_per_cd: 4, density_kg_m3: 200, mm_per_cm_snowfall: 1 / 0.7 };
 
 const finite = (v) => v != null && Number.isFinite(v);
@@ -334,11 +361,13 @@ export function summarise(sim, o = {}) {
   const colW = pw ? pw.w : sim.cols.map(() => 1 / sim.cols.length);
   const years = new Set(runs.map((s) => s.year)).size;
   const rw = runs.map((s) => colW[s.col] / years); // weight of each column-season (sums to 1)
-  const pDig = seasonDates.map((_, i) => runs.reduce((a, s, j) => a + (s.soft[i] >= need ? rw[j] : 0), 0));
+  const sd = o.error_cm ?? ERROR_CM;
+  // chance the soft layer reaches the need, with each column spread by the model error (none under a crust)
+  const pDig = seasonDates.map((_, i) => runs.reduce((a, s, j) => a + (s.soft[i] > 0 ? rw[j] * (sd > 0 ? phi((s.soft[i] - need) / sd) : s.soft[i] >= need ? 1 : 0) : 0), 0));
   const pCrust = seasonDates.map((_, i) => runs.reduce((a, s, j) => a + (s.crust[i] > W.crust_cm ? rw[j] : 0), 0));
   const thawBand = seasonDates.map((_, i) => {
     const v = runs.map((s) => s.thaw[i]);
-    return [0.1, 0.5, 0.9].map((p) => r(wquantile(v, rw, p), 0));
+    return [r(dressedQ(v, rw, 0.1, sd), 0), r(wquantile(v, rw, 0.5), 0), r(dressedQ(v, rw, 0.9, sd), 0)].map((x) => (x == null ? x : Math.max(0, x)));
   });
   const per = runs.map((s) => {
     let max = 0;
@@ -359,6 +388,11 @@ export function summarise(sim, o = {}) {
   };
   const all = () => true;
   const altB = band(all, (x) => x.alt);
+  {
+    const v = per.map((x) => x.alt);
+    altB.p10 = Math.max(0, dressedQ(v, rw, 0.1, sd));
+    altB.p90 = dressedQ(v, rw, 0.9, sd);
+  }
   const atB = band(all, (x) => x.at);
   const deepB = band(all, (x) => x.deepest);
   const pReach = per.reduce((a, x, j) => a + (x.first >= 0 ? rw[j] : 0), 0);

@@ -1,6 +1,6 @@
 {
  "model": "installwindow-1",
- "computed": "2026-12-23T20:21:07.746Z",
+ "computed": "2026-12-23T22:17:02.688Z",
  "data_until": null,
  "method": "Each station run as if it were a new place: soil properties pooled from the other stations' ground models (leave one out), daily ERA5 air temperature and snowfall, spun up from January 2024, compared with the station's daily mean soil temperatures. Stations left out: DBNF22 (gravel pad beside a building), DBNF26 (no sound sensor below the surface).",
  "thaw_on_install_day": [
@@ -174,7 +174,7 @@
   "median_error_before_cm": 15,
   "median_error_after_cm": 4,
   "median_width_before_cm": 100,
-  "median_width_after_cm": 35,
+  "median_width_after_cm": 36,
   "median_effective_columns": 25
  },
  "not_checkable_yet": "The date of deepest thaw: no station record holds a whole thaw season until autumn 2027."
