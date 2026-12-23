@@ -502,3 +502,12 @@ table.depths .sw { display: inline-block; width: 9px; height: 9px; border-radius
 [data-theme="field"] .dcore .dc-move, [data-theme="field"] .dcore .dc-head { stroke: #000; }
 [data-theme="field"] .dcore .dc-leader { stroke: #555; }
 table.depths th[scope="row"] { white-space: nowrap; }
+
+/* install window (sec-install.js) */
+.iw-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0 10px; font-size: 13px; }
+.iw-ctl select { background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; color: inherit; }
+.iw-ctl select option { color: #000; }
+.iw-head { font-size: 15px; line-height: 1.45; margin: 4px 0 10px; }
+.iw-notes { padding-left: 18px; line-height: 1.45; }
+.iw-notes li { margin-bottom: 4px; }
+[data-theme="field"] .iw-ctl select { background: #fff; border: 2px solid #000; color: #000; }

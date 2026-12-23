@@ -130,7 +130,7 @@ function render() {
     <div id="brief-body"></div>
   </section>
   <nav class="toc" aria-label="Report sections">
-    <a href="#brief" class="tc">Bottom line</a>${chip("decide", "#decide", "Decisions")}${chip("learn", "#learn", "Learning")}${chip("surface", "#station", st ? "Station" : "Nearest station")}${chip("surface", "#forecast", "Field forecast")}${chip("subsurface", "#ground", "Ground")}${chip("climate", "#climate", "Climate &amp; design")}${chip("orbital", "#orbital", "Satellites")}<a href="#sources" class="tc">Sources</a>
+    <a href="#brief" class="tc">Bottom line</a>${chip("decide", "#decide", "Decisions")}${chip("learn", "#learn", "Learning")}${chip("surface", "#station", st ? "Station" : "Nearest station")}${chip("surface", "#forecast", "Field forecast")}${chip("subsurface", "#ground", "Ground")}${chip("subsurface", "#install", "When to install")}${chip("climate", "#climate", "Climate &amp; design")}${chip("orbital", "#orbital", "Satellites")}<a href="#sources" class="tc">Sources</a>
   </nav>
   <details class="card sec decide" id="decide" ${st ? "open" : ""}><summary>${kick("decide", "for planning")}<h2 id="h-decide"><span class="glyph" aria-hidden="true">🧭</span> Decision support</h2>${st ? `<span class="lead why">Which station needs a visit, where the ground temperature is heading, and when the soil meets the winter-access criterion. Models trained on this station's record, with their past skill.</span>` : ""}</summary>
     <div class="sec-body"></div></details>
@@ -140,7 +140,7 @@ function render() {
     <div class="sec-body"></div></details>
   <details class="card sec surface" id="forecast" ${st ? "" : "open"}><summary>${kick("surface", "weather model")}<h2 id="h-forecast"><span class="glyph" aria-hidden="true">❄</span> Field forecast, next 7 days</h2><span class="lead why">Cold, wind chill, wind and snow for field work.</span></summary>
     <div class="sec-body"></div></details>
-  <details class="card sec subsurface" id="ground" ${st ? "" : "open"}><summary>${kick("subsurface", "maps and soil models")}<h2 id="h-ground"><span class="glyph" aria-hidden="true">⛏</span> Ground and permafrost</h2><span class="lead why">Mapped permafrost and ground ice, the modelled soil profile, and an adjustable thaw and frost depth estimate.</span></summary>
+  <details class="card sec subsurface" id="ground" ${st ? "" : "open"}><summary>${kick("subsurface", "maps and soil models")}<h2 id="h-ground"><span class="glyph" aria-hidden="true">⛏</span> Ground and permafrost</h2><span class="lead why">When to dig in soil sensors, mapped permafrost and ground ice, the modelled soil profile, and an adjustable thaw and frost depth estimate.</span></summary>
     <div class="sec-body"></div></details>
   <details class="card sec climate" id="climate" ${st ? "" : "open"}><summary>${kick("climate", "ERA5 reanalysis since 1991")}<h2 id="h-climate"><span class="glyph" aria-hidden="true">🌡</span> Climate and design freezing and thawing indices</h2><span class="lead why">Freezing and thawing indices since 1991 and their trend: the design numbers for foundations and frost protection.</span></summary>
     <div class="sec-body"></div></details>
@@ -148,7 +148,7 @@ function render() {
     <div class="sec-body"></div></details>
   <details class="card sec" id="sources"><summary><h2 id="h-sources">Methods, sources and citation</h2></summary><div class="sec-body"></div></details>`;
 
-  briefInit($("brief-body"), st ? ["status", "priority", "ground", "mapped", "outlook", "access", "winter", "design", "field"] : ["status", "mapped", "winter", "design", "field"]);
+  briefInit($("brief-body"), st ? ["status", "priority", "ground", "mapped", "outlook", "access", "winter", "design", "install", "field"] : ["status", "mapped", "winter", "design", "install", "field"]);
   // the hero already shows a station's status, priority and next steps (power, sensors, position, questions)
   if (st) briefCovered(["status", "priority", "learn", "sensors", "depths", "position"]);
   if (st?.position?.status === "proposed")

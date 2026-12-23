@@ -259,6 +259,7 @@ export async function climateSection(root, ctx) {
     winters: c.winters,
     years: c.years,
   };
+  c.era5 = d; // the daily series itself, for the install-window model (sec-install.js)
   return c;
 }
 
