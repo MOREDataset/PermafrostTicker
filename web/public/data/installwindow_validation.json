@@ -1,0 +1,172 @@
+{
+ "model": "installwindow-1",
+ "computed": "2026-12-23T18:44:55.224Z",
+ "data_until": null,
+ "method": "Each station run as if it were a new place: soil properties pooled from the other stations' ground models (leave one out), daily ERA5 air temperature and snowfall, spun up from January 2024, compared with the station's daily mean soil temperatures. Stations left out: DBNF22 (gravel pad beside a building), DBNF26 (no sound sensor below the surface).",
+ "thaw_on_install_day": [
+  {
+   "station": "DYTF20",
+   "date": "2026-08-16",
+   "observed_c": [
+    4.59,
+    12.27,
+    3.24,
+    1.36
+   ],
+   "observed": "thawed below 50 cm",
+   "model_thaw_cm": 68
+  },
+  {
+   "station": "DBSF10",
+   "date": "2026-08-17",
+   "observed_c": [
+    5.81,
+    4.08,
+    2.94,
+    1.78
+   ],
+   "observed": "thawed below 50 cm",
+   "model_thaw_cm": 80
+  },
+  {
+   "station": "DBNF23",
+   "date": "2026-08-24",
+   "observed_c": [
+    5.23,
+    3.88,
+    3.3,
+    2.81
+   ],
+   "observed": "thawed below 50 cm",
+   "model_thaw_cm": 38
+  }
+ ],
+ "autumn": [
+  {
+   "station": "DYTF20",
+   "depth_cm": 15,
+   "observed_curtain": "2026-09-27",
+   "model_curtain": "2026-09-26",
+   "curtain_error_days": -1,
+   "observed_hard_frozen": null,
+   "model_hard_frozen": "2026-10-23",
+   "frozen_error_days": null
+  },
+  {
+   "station": "DYTF20",
+   "depth_cm": 0,
+   "observed_curtain": "2026-09-22",
+   "model_curtain": "2026-09-25",
+   "curtain_error_days": 3,
+   "observed_hard_frozen": "2026-10-19",
+   "model_hard_frozen": "2026-10-02",
+   "frozen_error_days": -17
+  },
+  {
+   "station": "DYTF20",
+   "depth_cm": 30,
+   "observed_curtain": "2026-09-26",
+   "model_curtain": "2026-09-26",
+   "curtain_error_days": 0,
+   "observed_hard_frozen": null,
+   "model_hard_frozen": "2026-11-16",
+   "frozen_error_days": null
+  },
+  {
+   "station": "DYTF20",
+   "depth_cm": 50,
+   "observed_curtain": "2026-09-05",
+   "model_curtain": "2026-09-25",
+   "curtain_error_days": 20,
+   "observed_hard_frozen": null,
+   "model_hard_frozen": "2026-12-09",
+   "frozen_error_days": null
+  },
+  {
+   "station": "DBSF10",
+   "depth_cm": 0,
+   "observed_curtain": "2026-09-26",
+   "model_curtain": "2026-10-01",
+   "curtain_error_days": 5,
+   "observed_hard_frozen": "2026-11-25",
+   "model_hard_frozen": "2026-10-18",
+   "frozen_error_days": -38
+  },
+  {
+   "station": "DBSF10",
+   "depth_cm": 15,
+   "observed_curtain": "2026-09-26",
+   "model_curtain": "2026-10-02",
+   "curtain_error_days": 6,
+   "observed_hard_frozen": null,
+   "model_hard_frozen": "2026-11-12",
+   "frozen_error_days": null
+  },
+  {
+   "station": "DBSF10",
+   "depth_cm": 30,
+   "observed_curtain": "2026-09-26",
+   "model_curtain": "2026-10-04",
+   "curtain_error_days": 8,
+   "observed_hard_frozen": null,
+   "model_hard_frozen": "2026-12-03",
+   "frozen_error_days": null
+  },
+  {
+   "station": "DBSF10",
+   "depth_cm": 50,
+   "observed_curtain": "2026-09-24",
+   "model_curtain": "2026-10-04",
+   "curtain_error_days": 10,
+   "observed_hard_frozen": null,
+   "model_hard_frozen": null,
+   "frozen_error_days": null
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 0,
+   "observed_curtain": "2026-09-04",
+   "model_curtain": "2026-08-27",
+   "curtain_error_days": -8,
+   "observed_hard_frozen": "2026-11-04",
+   "model_hard_frozen": "2026-09-24",
+   "frozen_error_days": -41
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 15,
+   "observed_curtain": "2026-09-05",
+   "model_curtain": "2026-08-27",
+   "curtain_error_days": -9,
+   "observed_hard_frozen": "2026-11-15",
+   "model_hard_frozen": "2026-10-07",
+   "frozen_error_days": -39
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 30,
+   "observed_curtain": "2026-09-06",
+   "model_curtain": "2026-08-26",
+   "curtain_error_days": -11,
+   "observed_hard_frozen": "2026-11-26",
+   "model_hard_frozen": "2026-10-19",
+   "frozen_error_days": -38
+  },
+  {
+   "station": "DBNF23",
+   "depth_cm": 50,
+   "observed_curtain": "2026-09-05",
+   "model_curtain": "2026-08-26",
+   "curtain_error_days": -10,
+   "observed_hard_frozen": "2026-11-30",
+   "model_hard_frozen": "2026-08-26",
+   "frozen_error_days": -96
+  }
+ ],
+ "summary": {
+  "curtain_median_abs_error_days": 6,
+  "surface_hard_freeze_median_error_days": -38,
+  "surface_hard_freeze_events": 3
+ },
+ "not_checkable_yet": "The date of deepest thaw: no station record holds a whole thaw season until autumn 2027."
+}
